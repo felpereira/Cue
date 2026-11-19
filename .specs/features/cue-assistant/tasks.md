@@ -577,11 +577,11 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Host sobe, cria `%LOCALAPPDATA%\Cue\` e `cue.db`, e mostra o ícone neutro
-- [ ] Endpoint não-loopback no appsettings vira log e `UnavailableLlmClient`, sem derrubar o processo
-- [ ] `AllowedPackagesTests` falha se qualquer `PackageReference` estiver fora da lista permitida
-- [ ] Testes `AllowedPackagesTests`: 1 teste passa
-- [ ] Gate check passes: `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo`
+- [x] Host sobe e cria `%LOCALAPPDATA%\Cue\` e `cue.db` (verificado por execução de 8 s; o ícone na bandeja fica para a caminhada C24)
+- [x] Endpoint não-loopback no appsettings vira log e `UnavailableLlmClient`, sem derrubar o processo
+- [x] `AllowedPackagesTests` falha se qualquer `PackageReference` estiver fora da lista permitida
+- [x] Testes `AllowedPackagesTests`: 2 testes passam
+- [x] Gate check passes: `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo`
 
 **Tests**: unit
 **Gate**: build
@@ -709,7 +709,7 @@ Proof: run unit | Passed Cue.Tests.EndToEndTests.FullCycleProducesSegmentsQuesti
 
 The feature's live state, written as it happens - a compaction gives no warning.
 
-**Settled mid-build:** (1) Build line `none` até a T1, depois restaurada - user: "A". (2) NAudio 3.3.0 só suporta net9.0; usado NAudio 2.2.1 (net8.0-windows), mesma biblioteca da lista permitida, versão corrigida no design - ajuste técnico sem mudança de dependência; avisar o usuário no relatório. (4) Ports de áudio usam PCM 16 kHz mono 16 bits (`ReadOnlyMemory<short>`) já convertido pela Infrastructure, em vez de `byte` + `WaveFormatInfo` do design. (5) `MeetingSession` chama o resumo por `ISummaryGenerator` (definida no mesmo arquivo; `SummaryService` a implementa na T12), e implementa `IAsyncDisposable` para o encerramento do app; teste extra `AllSourcesFailingToStartDoesNotLeaveSessionActive`. (6) Resumo de reunião longa em duas passagens (blocos de 6000 caracteres → notas parciais → resumo final), conforme o risco do design; teste `ChunksLongTranscriptIntoPartialNotesBeforeTheFinalSummary`; JSON inválido do LLM vira o texto bruto em Contexto. (3) `RollForward=Major` em Cue.Tests porque só o runtime WindowsDesktop 10 está instalado.
+**Settled mid-build:** (1) Build line `none` até a T1, depois restaurada - user: "A". (2) NAudio 3.3.0 só suporta net9.0; usado NAudio 2.2.1 (net8.0-windows), mesma biblioteca da lista permitida, versão corrigida no design - ajuste técnico sem mudança de dependência; avisar o usuário no relatório. (4) Ports de áudio usam PCM 16 kHz mono 16 bits (`ReadOnlyMemory<short>`) já convertido pela Infrastructure, em vez de `byte` + `WaveFormatInfo` do design. (5) `MeetingSession` chama o resumo por `ISummaryGenerator` (definida no mesmo arquivo; `SummaryService` a implementa na T12), e implementa `IAsyncDisposable` para o encerramento do app; teste extra `AllSourcesFailingToStartDoesNotLeaveSessionActive`. (7) Host com `RollForward=Major` porque só o runtime WindowsDesktop 10 está instalado nesta máquina; README deve listar o Desktop Runtime 8. Teste extra `NetworkApisAreUsedOnlyByOllamaClient`. (6) Resumo de reunião longa em duas passagens (blocos de 6000 caracteres → notas parciais → resumo final), conforme o risco do design; teste `ChunksLongTranscriptIntoPartialNotesBeforeTheFinalSummary`; JSON inválido do LLM vira o texto bruto em Contexto. (3) `RollForward=Major` em Cue.Tests porque só o runtime WindowsDesktop 10 está instalado.
 **Dispatched:** none
 **Walked:** none
 

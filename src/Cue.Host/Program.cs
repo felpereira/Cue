@@ -1,8 +1,83 @@
-namespace Cue.Host;
+using Cue.Application;
+using Cue.Application.Ports;
+using Cue.Domain;
+using Cue.Host;
+using Cue.Infrastructure;
+using Cue.Infrastructure.Audio;
+using Cue.Infrastructure.Files;
+using Cue.Infrastructure.Llm;
+using Cue.Infrastructure.Logging;
+using Cue.Infrastructure.Notifications;
+using Cue.Infrastructure.Persistence;
+using Cue.Infrastructure.Transcription;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
-internal static class Program
+var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
-    private static void Main()
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory,
+});
+
+string ReadPath(string key) =>
+    Environment.ExpandEnvironmentVariables(builder.Configuration[key] ?? throw new InvalidOperationException($"Missing setting {key}."));
+
+builder.Services.Configure<HostOptions>(options =>
+{
+    options.ShutdownTimeout = TimeSpan.FromMinutes(10);
+    options.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore;
+});
+
+builder.Logging.ClearProviders();
+builder.Logging.AddProvider(new FileLoggerProvider(ReadPath("Storage:LogDirectory")));
+
+var services = builder.Services;
+services.AddSingleton<IClock, SystemClock>();
+services.AddSingleton<INotifier, ToastNotifier>();
+services.AddSingleton<IMeetingRepository>(_ =>
+{
+    var databasePath = ReadPath("Storage:DatabasePath");
+    Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
+    return new SqliteMeetingRepository($"Data Source={databasePath}");
+});
+services.AddSingleton<ITranscriber>(provider =>
+    new WhisperTranscriber(ReadPath("Whisper:ModelPath"), provider.GetRequiredService<ILogger<WhisperTranscriber>>()));
+services.AddSingleton<ILlmClient>(provider =>
+{
+    try
     {
+        return new OllamaClient(new Uri(builder.Configuration["Llm:Endpoint"] ?? string.Empty), builder.Configuration["Llm:Model"] ?? "llama3.1:8b");
     }
-}
+    catch (Exception exception) when (exception is ArgumentException or UriFormatException)
+    {
+        provider.GetRequiredService<ILogger<OllamaClient>>()
+            .LogError(exception, "LLM endpoint rejected; suggestions and summaries run without the LLM.");
+        return new UnavailableLlmClient("The configured LLM endpoint is not a valid loopback address.");
+    }
+});
+services.AddSingleton<ISummaryFileWriter>(_ => new MarkdownFileWriter(ReadPath("Output:Directory")));
+services.AddSingleton<TrayHost>();
+services.AddSingleton<ICaptureIndicator>(provider => provider.GetRequiredService<TrayHost>());
+services.AddHostedService(provider => provider.GetRequiredService<TrayHost>());
+services.AddSingleton<SummaryService>();
+services.AddSingleton<ISummaryGenerator>(provider => provider.GetRequiredService<SummaryService>());
+services.AddSingleton<SuggestionCycle>();
+services.AddSingleton(provider =>
+{
+    var interval = SuggestionInterval.FromMinutes(builder.Configuration.GetValue("Suggestions:IntervalMinutes", 7));
+    if (interval.WasCorrected)
+    {
+        provider.GetRequiredService<ILogger<SuggestionWorker>>()
+            .LogWarning("Suggestions:IntervalMinutes is outside 5-10; using 7 minutes.");
+    }
+
+    return interval;
+});
+services.AddSingleton<IReadOnlyList<IAudioCaptureSource>>(
+    _ => [CaptureSources.CreateMicrophone(), CaptureSources.CreateLoopback()]);
+services.AddSingleton<MeetingSession>();
+services.AddHostedService<SuggestionWorker>();
+
+await builder.Build().RunAsync();

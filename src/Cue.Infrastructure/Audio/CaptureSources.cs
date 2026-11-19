@@ -35,13 +35,19 @@ public sealed class DeferredCaptureSource : IAudioCaptureSource
 
     public void Start()
     {
+        inner?.Dispose();
         inner = factory();
         inner.PcmAvailable += pcm => PcmAvailable?.Invoke(pcm);
         inner.Failed += exception => Failed?.Invoke(exception);
         inner.Start();
     }
 
-    public void Stop() => inner?.Stop();
+    public void Stop()
+    {
+        inner?.Stop();
+        inner?.Dispose();
+        inner = null;
+    }
 
     public void Dispose() => inner?.Dispose();
 }
