@@ -1,6 +1,6 @@
 # live-transcript proofs
 
-**HEAD**: 934e4dc
+**HEAD**: cf51d9a
 **Tree**: clean
 **Shell**: C:/Program Files/Git\bin\bash.exe
 **Result**: 26 pass, 0 fail
@@ -39,19 +39,19 @@
 `Run unit` - exit 0
 
 ```
-[xUnit.net 00:00:00.54]   Finished:    Cue.Tests
   Passed Cue.Tests.Application.SuggestionCycleTests.LlmFailureSkipsCycle [< 1 ms]
   Passed Cue.Tests.Application.SuggestionCycleTests.PersistsBeforeToast [< 1 ms]
+[xUnit.net 00:00:00.54]   Finished:    Cue.Tests
   Passed Cue.Tests.Application.SuggestionCycleTests.PunctuationOnlyQuestionIsDropped [< 1 ms]
   Passed Cue.Tests.Application.SuggestionCycleTests.AllDuplicatesProduceNoToast [< 1 ms]
-  Passed Cue.Tests.Infrastructure.OllamaClientTests.PostsToChatEndpoint [4 ms]
-  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.RoundTripsMeetingSegmentsQuestions [209 ms]
-  Passed Cue.Tests.EndToEndTests.FullCycleProducesSegmentsQuestionsAndSummary [213 ms]
-  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.ReopeningKeepsExistingDataAndSchema [67 ms]
-  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.EnforcesSourceCheck [47 ms]
+  Passed Cue.Tests.Infrastructure.OllamaClientTests.PostsToChatEndpoint [7 ms]
+  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.RoundTripsMeetingSegmentsQuestions [169 ms]
+  Passed Cue.Tests.EndToEndTests.FullCycleProducesSegmentsQuestionsAndSummary [226 ms]
+  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.ReopeningKeepsExistingDataAndSchema [49 ms]
+  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.EnforcesSourceCheck [46 ms]
 
 Test Run Successful.
 Total tests: 115
      Passed: 115
- Total time: 0,9463 Seconds
+ Total time: 0,9533 Seconds
 ```
