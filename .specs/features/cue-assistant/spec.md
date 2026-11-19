@@ -5,6 +5,7 @@
 **Revised**: 2026-11-19 - user: "adicione um teste na LLM antes de iniciar a transcrição" (teste do Ollama ao iniciar; falha avisa e a captura segue; confere servidor e modelo)
 **Revised**: 2026-11-19 - user: "Agora eu gostaria que vc transformasse todos os prompts em arquivo.MD que eu possa editar a qualquer momento antes de iniciar" (prompts de perguntas, resumo e notas parciais em arquivos .md editáveis)
 **Revised**: 2026-11-19 - user: "cada frase, transcrita antes de consolidar ela. preciso que a frase seja melhorada pela IA. pq a transcrição tem problemas de escrita então precisa ser melhorada. e as frases para as perguntas só devem ser utilizadas se foram melhoradas"; schema: "Nova coluna na tabela de falas"; falha: "Salvar o texto original, marcado"; momento: "Só depois de melhorada"
+**Revised**: 2026-11-19 - user: "Percebi que o modelo está perdendo contexto ao melhorar as frases, então proponho um processamento com atraso de uma frase. A frase 1 é recebida sem melhoria e só é refinada depois que a frase 2 estiver disponível [...] Na hora de gerar as perguntas, o sistema usa somente as frases já melhoradas"; respostas: "Salva e exibida crua, depois trocada", "Ordem de chegada, as duas juntas", "A N-1 já melhorada e a N+1" (substitui a regra "só depois de melhorada")
 
 ## Problem Statement
 
@@ -70,8 +71,10 @@ Em reuniões, termos técnicos não explicados, premissas ocultas e decisões se
 5. WHEN o usuário escolhe "Parar captura" THEN o sistema SHALL encerrar a captura, restaurar o ícone neutro e fechar a sessão.
 6. IF o arquivo do modelo Whisper não existe THEN o sistema SHALL registrar erro no log, avisar por toast "Modelo de transcrição ausente" e permanecer em execução sem capturar.
 7. IF um dos dispositivos de áudio falha ou é removido durante a captura THEN o sistema SHALL registrar o erro no log e continuar capturando o outro fluxo.
-8. WHEN o transcritor devolve um trecho de fala THEN o sistema SHALL, antes de persistir o segmento e de exibi-lo, enviar o texto ao LLM local com o prompt de melhoria (corrigir a escrita sem acrescentar, remover nem resumir informação) e persistir o texto devolvido marcado como melhorado.
-9. IF o LLM está indisponível, excede 20 segundos ou devolve texto vazio ao melhorar um trecho THEN o sistema SHALL registrar aviso no log e persistir o texto original do transcritor marcado como não melhorado.
+8. WHEN o transcritor devolve um trecho de fala THEN o sistema SHALL persistir e exibir de imediato o texto original, marcado como não melhorado.
+9. WHEN o trecho seguinte é transcrito (na ordem de chegada, com as duas fontes juntas) THEN o sistema SHALL enviar ao LLM local, com o prompt de melhoria, o trecho anterior já melhorado e o seguinte como contexto e o trecho a corrigir, e SHALL substituir o texto persistido e exibido desse trecho pelo texto devolvido, marcando-o como melhorado.
+10. WHEN a captura é parada THEN o sistema SHALL melhorar o último trecho, sem trecho seguinte, antes de gerar o resumo.
+11. IF o LLM está indisponível, excede 20 segundos ou devolve texto vazio ao melhorar um trecho THEN o sistema SHALL registrar aviso no log e manter o texto original marcado como não melhorado.
 
 **Independent Test**: Falar ao microfone e tocar um áudio no sistema; conferir segmentos Me e System no SQLite.
 
@@ -95,6 +98,7 @@ Em reuniões, termos técnicos não explicados, premissas ocultas e decisões se
 8. The system SHALL rejeitar, antes de qualquer conexão, endpoint de LLM cujo host não seja loopback (`localhost`, `127.0.0.1`, `::1`).
 9. WHEN o usuário escolhe "Iniciar captura" THEN o sistema SHALL, antes de abrir qualquer fonte de áudio, testar o Ollama (o servidor responde e o modelo configurado está baixado) e, IF o teste falha THEN SHALL registrar aviso no log, avisar por toast o motivo e iniciar a captura mesmo assim, sem perguntas e resumo.
 10. The system SHALL usar para a sugestão de perguntas somente segmentos marcados como melhorados; um segmento não melhorado nunca é enviado ao LLM para sugestões.
+11. WHEN o intervalo de sugestão passa e há um trecho aguardando o seguinte para ser melhorado THEN o sistema SHALL melhorá-lo sem trecho seguinte e aguardar a conclusão, por até 60 segundos, antes de enviar os trechos ao LLM; IF a espera excede o limite THEN SHALL usar só os trechos já melhorados e registrar aviso.
 
 **Independent Test**: Com transcrição contendo "verticalizadas" sem definição, ver toast com a pergunta "O que são verticalizadas?".
 

@@ -60,15 +60,17 @@ User: "transformasse todos os prompts em arquivo.MD que eu possa editar a qualqu
 
 ---
 
-## Revisão: melhoria de cada fala pelo LLM
+## Revisão: melhoria de cada fala pelo LLM, com atraso de uma fala
 
-User: "cada frase, transcrita antes de consolidar ela [...] melhorada pela IA [...] e as frases para as perguntas só devem ser utilizadas se foram melhoradas".
+User: "processamento com atraso de uma frase [...] a frase 2 [serve] como contexto [...] Na hora de gerar as perguntas, o sistema usa somente as frases já melhoradas". Respostas: salva e exibida crua depois trocada; ordem de chegada das duas fontes juntas; contexto N-1 já melhorada mais N+1. Substitui a primeira versão ("só depois de melhorada").
 
-- `SegmentImprover` (Application) chama `ILlmClient` com o prompt `PromptKind.Improvement` (arquivo `melhoria.md`) e devolve o texto melhorado ou `null`; nunca lança (falha, 20 s de limite ou resposta vazia = não melhorada).
-- `TranscriptionPipeline`: Whisper, depois `SegmentImprover`, depois persistir e publicar. O texto salvo é o melhorado, ou o original quando `null`. `TranscriptSegment.IsImproved` guarda a marca.
-- `SuggestionCycle` só considera segmentos com `IsImproved`.
-- SQLite: coluna `segments.improved INTEGER NOT NULL DEFAULT 0`, criada no DDL novo e acrescentada por `ALTER TABLE ADD COLUMN` quando falta (bancos antigos; as falas antigas ficam `0`). Aprovado pelo usuário: "Nova coluna na tabela de falas".
-- Risco: o LLM entra no caminho de cada fala. Em CPU lenta a fila de 8 por fonte (`DropOldest`) pode descartar falas antigas; sem Ollama a latência é nula (a falha é imediata).
+- `TranscriptionPipeline`: Whisper, depois persiste e publica o texto cru (`IsImproved = false`) e entrega o segmento ao `ImprovementChain`.
+- `ImprovementChain` (Application): um único worker (canal) mantém a ordem de chegada das duas fontes. Ao chegar o trecho N+1, melhora o N com contexto (N-1 já melhorado, N+1 cru), chama `IMeetingRepository.UpdateSegmentAsync` e publica `SessionFeed.SegmentImproved`. `FlushAsync` melhora o trecho que aguarda, sem seguinte, e espera a fila esvaziar; `CompleteAsync` faz o flush e encerra (usado ao parar, antes do resumo).
+- `SegmentImprover` monta a mensagem rotulada (Fala anterior / Fala a corrigir / Fala seguinte) e devolve o texto melhorado ou `null` (falha, 20 s, vazio). Sem contexto, envia só o texto.
+- `IImprovementFlush` (Application) é implementado por `MeetingSession`; `SuggestionCycle` chama `FlushAsync` antes de ler os segmentos (limite de 60 s) e usa só os `IsImproved`.
+- `LiveTranscriptView.Upgrade` troca a linha crua pela melhorada (chave: origem e milissegundos); `Load` também promove uma linha crua já exibida. A janela redesenha ao receber `SegmentImproved`.
+- SQLite: `UPDATE segments SET text, improved WHERE meeting_id, source, start_offset_ms`. A coluna `improved` e a migração por `ALTER TABLE` seguem como na primeira versão (aprovadas: "Nova coluna na tabela de falas").
+- Riscos: (1) uma fala fica crua até a seguinte chegar, ou até o flush das sugestões ou da parada; (2) a fila do worker cresce se o LLM for mais lento que a fala, e o flush das sugestões espera por ela (até 60 s); (3) o flush melhora a fala sem seguinte, então ela perde esse contexto.
 
 ---
 

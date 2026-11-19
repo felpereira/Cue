@@ -45,6 +45,19 @@ public sealed class SqliteMeetingRepository : IMeetingRepository, IDisposable
             },
             cancellationToken);
 
+    public Task UpdateSegmentAsync(TranscriptSegment segment, CancellationToken cancellationToken) =>
+        ExecuteAsync(
+            "UPDATE segments SET text = $text, improved = $improved WHERE meeting_id = $meeting AND source = $source AND start_offset_ms = $offset;",
+            command =>
+            {
+                command.Parameters.AddWithValue("$meeting", segment.MeetingId.ToString());
+                command.Parameters.AddWithValue("$source", segment.Source.ToString());
+                command.Parameters.AddWithValue("$offset", (long)segment.StartOffset.TotalMilliseconds);
+                command.Parameters.AddWithValue("$text", segment.Text);
+                command.Parameters.AddWithValue("$improved", segment.IsImproved ? 1 : 0);
+            },
+            cancellationToken);
+
     public Task AppendQuestionAsync(SuggestedQuestion question, CancellationToken cancellationToken) =>
         ExecuteAsync(
             "INSERT INTO questions (meeting_id, text, shown_at) VALUES ($meeting, $text, $shown);",

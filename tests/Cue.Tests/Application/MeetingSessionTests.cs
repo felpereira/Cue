@@ -53,7 +53,7 @@ public class MeetingSessionTests
         public List<CaptureStatus> Statuses { get; } = new();
         public MeetingSession Session { get; private set; } = null!;
 
-        public static Rig Create(bool transcriberAvailable = true, Action<Rig>? configure = null, Func<Rig, ILlmHealthCheck>? llmCheck = null)
+        public static Rig Create(bool transcriberAvailable = true, Action<Rig>? configure = null, Func<Rig, ILlmHealthCheck>? llmCheck = null, Func<Rig, SegmentImprover>? improver = null)
         {
             var rig = new Rig();
             configure?.Invoke(rig);
@@ -69,7 +69,8 @@ public class MeetingSessionTests
                 rig.Logger,
                 new ListLogger<TranscriptionPipeline>(),
                 rig.Feed,
-                llmCheck?.Invoke(rig));
+                llmCheck?.Invoke(rig),
+                improver?.Invoke(rig));
             return rig;
         }
     }
@@ -243,6 +244,47 @@ public class MeetingSessionTests
         Assert.Equal(AudioSource.System, Assert.Single(rig.Repository.Segments).Source);
         Assert.Contains(rig.Logger.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("failed during capture"));
         Assert.Single(rig.Summary.Requests);
+    }
+
+    private static async Task WaitForSegmentsAsync(Rig rig, int count)
+    {
+        for (var attempt = 0; attempt < 150 && rig.Repository.Segments.Count < count; attempt++)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.True(rig.Repository.Segments.Count >= count, "the segment was not persisted in time");
+    }
+
+    [Fact]
+    public async Task FlushImprovesThePendingUtteranceOfTheCurrentMeeting()
+    {
+        var rig = Rig.Create(improver: _ => new SegmentImprover(
+            new FakeLlm((_, _) => "Fala melhorada."), new ListLogger<SegmentImprover>()));
+        await rig.Session.StartAsync(CancellationToken.None);
+        Speak(rig.Me);
+        await WaitForSegmentsAsync(rig, 1);
+        Assert.False(rig.Repository.Segments[0].IsImproved);
+
+        await rig.Session.FlushAsync(rig.Session.Current!.Id, CancellationToken.None);
+
+        var segment = Assert.Single(rig.Repository.Segments);
+        Assert.Equal("Fala melhorada.", segment.Text);
+        Assert.True(segment.IsImproved);
+    }
+
+    [Fact]
+    public async Task FlushIgnoresAnotherMeeting()
+    {
+        var rig = Rig.Create(improver: _ => new SegmentImprover(
+            new FakeLlm((_, _) => "Fala melhorada."), new ListLogger<SegmentImprover>()));
+        await rig.Session.StartAsync(CancellationToken.None);
+        Speak(rig.Me);
+        await WaitForSegmentsAsync(rig, 1);
+
+        await rig.Session.FlushAsync(Guid.NewGuid(), CancellationToken.None);
+
+        Assert.False(rig.Repository.Segments[0].IsImproved);
     }
 
     [Fact]

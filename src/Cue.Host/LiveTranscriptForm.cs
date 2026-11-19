@@ -61,6 +61,7 @@ public sealed class LiveTranscriptForm : Form
     {
         base.OnLoad(e);
         feed.SegmentAdded += OnSegmentAdded;
+        feed.SegmentImproved += OnSegmentImproved;
         feed.QuestionAdded += OnQuestionAdded;
         feed.StatusChanged += OnStatusChanged;
         ApplyStatus(feed.Status);
@@ -69,6 +70,7 @@ public sealed class LiveTranscriptForm : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         feed.SegmentAdded -= OnSegmentAdded;
+        feed.SegmentImproved -= OnSegmentImproved;
         feed.QuestionAdded -= OnQuestionAdded;
         feed.StatusChanged -= OnStatusChanged;
         generation++;
@@ -82,6 +84,15 @@ public sealed class LiveTranscriptForm : Form
             if (view is not null && segment.MeetingId == viewMeetingId)
             {
                 Render(view.Add(segment));
+            }
+        });
+
+    private void OnSegmentImproved(TranscriptSegment segment) =>
+        Post(() =>
+        {
+            if (view is not null && segment.MeetingId == viewMeetingId && view.Upgrade(segment))
+            {
+                Redraw(view);
             }
         });
 

@@ -16,7 +16,7 @@ public sealed class LiveTranscriptView
 {
     private readonly DateTimeOffset meetingStartedAt;
     private readonly List<ViewLine> lines = new();
-    private readonly HashSet<(AudioSource, long)> speechKeys = new();
+    private readonly Dictionary<(AudioSource, long), (ViewLine Line, bool Improved)> speech = new();
     private readonly HashSet<(string, DateTimeOffset)> questionKeys = new();
 
     public LiveTranscriptView(DateTimeOffset meetingStartedAt) => this.meetingStartedAt = meetingStartedAt;
@@ -28,7 +28,10 @@ public sealed class LiveTranscriptView
     {
         foreach (var segment in segments)
         {
-            Add(segment);
+            if (Add(segment) < 0)
+            {
+                Upgrade(segment);
+            }
         }
 
         foreach (var question in questions)
@@ -40,15 +43,44 @@ public sealed class LiveTranscriptView
     /// <summary>Returns the index the line was inserted at, or -1 when it was already present.</summary>
     public int Add(TranscriptSegment segment)
     {
-        // Stored offsets are whole milliseconds, so the live copy and the stored copy must share a key.
-        if (!speechKeys.Add((segment.Source, (long)segment.StartOffset.TotalMilliseconds)))
+        var key = KeyOf(segment);
+        if (speech.ContainsKey(key))
         {
             return -1;
         }
 
-        var text = $"[{segment.Source} {segment.StartOffset.ToString(@"hh\:mm\:ss")}] {Flatten(segment.Text)}";
-        return Insert(new ViewLine(ViewLineKind.Speech, segment.StartOffset, text));
+        var line = SpeechLine(segment);
+        speech[key] = (line, segment.IsImproved);
+        return Insert(line);
     }
+
+    /// <summary>Replaces a raw line by its improved text. Returns false when there is nothing to change.</summary>
+    public bool Upgrade(TranscriptSegment improved)
+    {
+        var key = KeyOf(improved);
+        if (!improved.IsImproved || !speech.TryGetValue(key, out var current) || current.Improved)
+        {
+            return false;
+        }
+
+        var index = lines.FindIndex(line => ReferenceEquals(line, current.Line));
+        if (index < 0)
+        {
+            return false;
+        }
+
+        var upgraded = SpeechLine(improved);
+        lines[index] = upgraded;
+        speech[key] = (upgraded, true);
+        return true;
+    }
+
+    // Stored offsets are whole milliseconds, so the live copy and the stored copy must share a key.
+    private static (AudioSource, long) KeyOf(TranscriptSegment segment) =>
+        (segment.Source, (long)segment.StartOffset.TotalMilliseconds);
+
+    private static ViewLine SpeechLine(TranscriptSegment segment) =>
+        new(ViewLineKind.Speech, segment.StartOffset, $"[{segment.Source} {segment.StartOffset.ToString(@"hh\:mm\:ss")}] {Flatten(segment.Text)}");
 
     /// <summary>Returns the index the line was inserted at, or -1 when it was already present.</summary>
     public int Add(SuggestedQuestion question)

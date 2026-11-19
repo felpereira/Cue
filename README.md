@@ -32,7 +32,7 @@ Dados e logs ficam em `%LOCALAPPDATA%\Cue` (`cue.db`, `logs\`).
 
 ## Melhoria de cada fala
 
-Cada fala transcrita pelo Whisper passa pelo Ollama, que corrige ortografia, pontuação e palavras reconhecidas errado, antes de ser salva e mostrada. Só falas melhoradas são usadas para sugerir perguntas. Se o Ollama falhar, a fala é salva com o texto original, marcada como não melhorada, e não entra nas sugestões. O prompt é o `melhoria.md`.
+A fala transcrita pelo Whisper aparece na hora, com o texto original. Quando a fala seguinte chega (as duas fontes juntas, na ordem de chegada), o Ollama corrige a anterior usando como contexto a fala antes dela, já corrigida, e a fala depois dela, e o texto corrigido substitui o original na janela e no banco. Ao parar a captura, a última fala é corrigida sem fala seguinte. Antes de gerar perguntas, o Cue melhora a fala que ainda aguarda e espera, por até 60 segundos, para usar só falas melhoradas. Se o Ollama falhar, a fala fica com o texto original, marcada como não melhorada, e não entra nas sugestões. O prompt é o `melhoria.md`.
 
 ## Prompts editáveis
 

@@ -84,6 +84,7 @@ services.AddSingleton<IReadOnlyList<IAudioCaptureSource>>(
 services.AddSingleton<SegmentImprover>();
 services.AddSingleton<SessionFeed>();
 services.AddSingleton<MeetingSession>();
+services.AddSingleton<IImprovementFlush>(provider => provider.GetRequiredService<MeetingSession>());
 services.AddHostedService<SuggestionWorker>();
 
 await builder.Build().RunAsync();

@@ -25,7 +25,8 @@ public static class PromptDefaults
     private const string Improvement =
         "Você corrige transcrições automáticas de reuniões, em português do Brasil. Corrija ortografia, pontuação, " +
         "concordância e palavras reconhecidas errado, sem acrescentar, remover nem resumir informações. " +
-        "Responda somente com o texto corrigido, sem aspas e sem comentários.";
+        "Quando houver falas de contexto (anterior e seguinte), use-as só para entender o assunto e os termos; " +
+        "corrija apenas a fala indicada. Responda somente com o texto corrigido, sem aspas e sem comentários.";
 
     public static string For(PromptKind kind) => kind switch
     {

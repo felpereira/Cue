@@ -8,6 +8,9 @@ public interface IMeetingRepository
 
     Task AppendSegmentAsync(TranscriptSegment segment, CancellationToken cancellationToken);
 
+    /// <summary>Replaces the text of a stored segment (same meeting, source and offset) and marks it improved.</summary>
+    Task UpdateSegmentAsync(TranscriptSegment segment, CancellationToken cancellationToken);
+
     Task AppendQuestionAsync(SuggestedQuestion question, CancellationToken cancellationToken);
 
     Task SaveSummaryAsync(Guid meetingId, MeetingSummary summary, string? filePath, CancellationToken cancellationToken);

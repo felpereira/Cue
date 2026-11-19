@@ -13,6 +13,8 @@ public sealed class SessionFeed
 
     public event Action<TranscriptSegment>? SegmentAdded;
 
+    public event Action<TranscriptSegment>? SegmentImproved;
+
     public event Action<SuggestedQuestion>? QuestionAdded;
 
     public event Action<CaptureStatus>? StatusChanged;
@@ -21,6 +23,8 @@ public sealed class SessionFeed
     public CaptureStatus Status { get; private set; } = CaptureStatus.Stopped;
 
     public void PublishSegment(TranscriptSegment segment) => Raise(SegmentAdded, segment);
+
+    public void PublishSegmentImproved(TranscriptSegment segment) => Raise(SegmentImproved, segment);
 
     public void PublishQuestion(SuggestedQuestion question) => Raise(QuestionAdded, question);
 

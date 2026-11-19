@@ -26,14 +26,18 @@ public sealed class SegmentImprover
     }
 
     /// <summary>Returns the improved text, or null when the LLM could not improve it.</summary>
-    public async Task<string?> ImproveAsync(string text, CancellationToken cancellationToken)
+    public Task<string?> ImproveAsync(string text, CancellationToken cancellationToken) =>
+        ImproveAsync(text, null, null, cancellationToken);
+
+    /// <summary>Improves <paramref name="text"/>; the previous (already improved) and next utterances are context only.</summary>
+    public async Task<string?> ImproveAsync(string text, string? previous, string? next, CancellationToken cancellationToken)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(timeout);
         try
         {
             var prompt = prompts?.Get(PromptKind.Improvement) ?? PromptDefaults.For(PromptKind.Improvement);
-            var improved = (await llm.CompleteAsync(prompt, text, limit.Token)).Trim();
+            var improved = (await llm.CompleteAsync(prompt, BuildMessage(text, previous, next), limit.Token)).Trim();
             if (improved.Length > 0)
             {
                 return improved;
@@ -47,5 +51,31 @@ public sealed class SegmentImprover
             logger.LogWarning(exception, "The LLM could not improve an utterance; the original text is kept.");
             return null;
         }
+    }
+
+    private static string BuildMessage(string text, string? previous, string? next)
+    {
+        if (previous is null && next is null)
+        {
+            return text;
+        }
+
+        var message = new System.Text.StringBuilder();
+        message.AppendLine("Corrija somente a \"Fala a corrigir\". As falas de contexto servem só para entender o assunto e os termos; não as inclua na resposta.");
+        message.AppendLine();
+        if (previous is not null)
+        {
+            message.AppendLine($"Fala anterior (já corrigida, só contexto): {previous}");
+        }
+
+        message.AppendLine($"Fala a corrigir: {text}");
+        if (next is not null)
+        {
+            message.AppendLine($"Fala seguinte (só contexto): {next}");
+        }
+
+        message.AppendLine();
+        message.Append("Responda somente com a fala corrigida.");
+        return message.ToString();
     }
 }

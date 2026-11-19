@@ -16,7 +16,7 @@ public sealed class TranscriptionPipeline
     private readonly IMeetingRepository repository;
     private readonly ILogger<TranscriptionPipeline> logger;
     private readonly SessionFeed? feed;
-    private readonly SegmentImprover? improver;
+    private readonly ImprovementChain? chain;
     private readonly Dictionary<AudioSource, Channel<Utterance>> queues = new();
     private readonly List<Task> consumers = new();
 
@@ -26,9 +26,9 @@ public sealed class TranscriptionPipeline
         IMeetingRepository repository,
         ILogger<TranscriptionPipeline> logger,
         SessionFeed? feed = null,
-        SegmentImprover? improver = null)
+        ImprovementChain? chain = null)
     {
-        this.improver = improver;
+        this.chain = chain;
         this.meetingId = meetingId;
         this.transcriber = transcriber;
         this.repository = repository;
@@ -66,6 +66,10 @@ public sealed class TranscriptionPipeline
         }
 
         await Task.WhenAll(consumers);
+        if (chain is not null)
+        {
+            await chain.CompleteAsync();
+        }
     }
 
     private async Task ConsumeAsync(AudioSource source, ChannelReader<Utterance> reader)
@@ -80,11 +84,10 @@ public sealed class TranscriptionPipeline
                     continue;
                 }
 
-                var improved = improver is null ? null : await improver.ImproveAsync(text, CancellationToken.None);
-                var segment = new TranscriptSegment(
-                    meetingId, source, utterance.StartOffset, improved ?? text, isImproved: improved is not null);
+                var segment = new TranscriptSegment(meetingId, source, utterance.StartOffset, text);
                 await repository.AppendSegmentAsync(segment, CancellationToken.None);
                 feed?.PublishSegment(segment);
+                chain?.Add(segment);
             }
             catch (Exception exception)
             {

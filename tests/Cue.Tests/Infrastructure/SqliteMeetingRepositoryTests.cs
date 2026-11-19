@@ -80,6 +80,28 @@ public sealed class SqliteMeetingRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdatesTheTextAndMarksOnlyThatSegmentImproved()
+    {
+        using var repository = new SqliteMeetingRepository(ConnectionString);
+        var meeting = StartedMeeting();
+        await repository.SaveMeetingAsync(meeting, CancellationToken.None);
+        await repository.AppendSegmentAsync(
+            new TranscriptSegment(meeting.Id, AudioSource.Me, TimeSpan.FromSeconds(1), "primeira crua"), CancellationToken.None);
+        await repository.AppendSegmentAsync(
+            new TranscriptSegment(meeting.Id, AudioSource.System, TimeSpan.FromSeconds(1), "segunda crua"), CancellationToken.None);
+
+        await repository.UpdateSegmentAsync(
+            new TranscriptSegment(meeting.Id, AudioSource.System, TimeSpan.FromSeconds(1), "Segunda melhorada.", isImproved: true),
+            CancellationToken.None);
+
+        var segments = await repository.ListSegmentsAsync(meeting.Id, CancellationToken.None);
+        var me = Assert.Single(segments, s => s.Source == AudioSource.Me);
+        var system = Assert.Single(segments, s => s.Source == AudioSource.System);
+        Assert.Equal(("primeira crua", false), (me.Text, me.IsImproved));
+        Assert.Equal(("Segunda melhorada.", true), (system.Text, system.IsImproved));
+    }
+
+    [Fact]
     public async Task AddsTheImprovedColumnToAnExistingDatabaseKeepingItsData()
     {
         var meetingId = Guid.NewGuid();

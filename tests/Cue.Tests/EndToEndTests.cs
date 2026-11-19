@@ -45,13 +45,20 @@ public sealed class EndToEndTests : IDisposable
         }
     }
 
+    private static string Corrected(string user)
+    {
+        const string marker = "Fala a corrigir: ";
+        var line = user.Split('\n').FirstOrDefault(l => l.StartsWith(marker, StringComparison.Ordinal));
+        return (line is null ? user : line[marker.Length..].TrimEnd('\r')) + ".";
+    }
+
     [Fact]
     public async Task FullCycleProducesSegmentsQuestionsAndSummary()
     {
         Directory.CreateDirectory(root);
         using var repository = new SqliteMeetingRepository($"Data Source={Path.Combine(root, "cue.db")}");
         var llm = new FakeLlm((system, user) => system.StartsWith("Você corrige", StringComparison.Ordinal)
-            ? user + "."
+            ? Corrected(user)
             : system.Contains("jargão não explicado", StringComparison.Ordinal)
             ? "{\"perguntas\":[\"O que são verticalizadas?\"]}"
             : "{\"contexto\":\"Reunião de planejamento\",\"decisoes\":\"- Adotar verticalizadas\",\"acoes\":\"- Ana revisa\"," +
@@ -68,7 +75,7 @@ public sealed class EndToEndTests : IDisposable
             [me, system], transcriber, repository, summary, notifier, new FakeIndicator(), clock,
             new ListLogger<MeetingSession>(), new ListLogger<TranscriptionPipeline>(),
             improver: new SegmentImprover(llm, new ListLogger<SegmentImprover>()));
-        var cycle = new SuggestionCycle(llm, repository, notifier, clock, new ListLogger<SuggestionCycle>());
+        var cycle = new SuggestionCycle(llm, repository, notifier, clock, new ListLogger<SuggestionCycle>(), flush: session);
 
         await session.StartAsync(CancellationToken.None);
         var meetingId = session.Current!.Id;

@@ -11,7 +11,7 @@ public interface ISummaryGenerator
 }
 
 /// <summary>Owns one capture session: start, stop and the degradation rules in between.</summary>
-public sealed class MeetingSession : IAsyncDisposable
+public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
 {
     private readonly IReadOnlyList<IAudioCaptureSource> sources;
     private readonly ITranscriber transcriber;
@@ -34,6 +34,7 @@ public sealed class MeetingSession : IAsyncDisposable
     private Meeting? meeting;
     private CancellationTokenSource? sessionCancellation;
     private TranscriptionPipeline? pipeline;
+    private ImprovementChain? chain;
 
     public MeetingSession(
         IReadOnlyList<IAudioCaptureSource> sources,
@@ -120,6 +121,15 @@ public sealed class MeetingSession : IAsyncDisposable
         }
     }
 
+    public async Task FlushAsync(Guid meetingId, CancellationToken cancellationToken)
+    {
+        var current = chain;
+        if (current is not null && meeting?.Id == meetingId)
+        {
+            await current.FlushAsync(cancellationToken);
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         await StopAsync(CancellationToken.None);
@@ -162,7 +172,8 @@ public sealed class MeetingSession : IAsyncDisposable
         newMeeting.Start(clock.UtcNow);
         await repository.SaveMeetingAsync(newMeeting, cancellationToken);
 
-        var newPipeline = new TranscriptionPipeline(newMeeting.Id, transcriber, repository, pipelineLogger, feed, improver);
+        var newChain = improver is null ? null : new ImprovementChain(improver, repository, feed, pipelineLogger);
+        var newPipeline = new TranscriptionPipeline(newMeeting.Id, transcriber, repository, pipelineLogger, feed, newChain);
         newPipeline.Start();
 
         lock (statusLock)
@@ -188,6 +199,7 @@ public sealed class MeetingSession : IAsyncDisposable
 
         meeting = newMeeting;
         pipeline = newPipeline;
+        chain = newChain;
         sessionCancellation = new CancellationTokenSource();
         indicator.SetActive(true);
         PublishCapturing(newMeeting.StartedAt, opening: true);
@@ -287,6 +299,8 @@ public sealed class MeetingSession : IAsyncDisposable
         {
             await pipeline.CompleteAsync();
         }
+
+        chain = null;
 
         try
         {

@@ -736,32 +736,68 @@ Proof: run unit | Passed Cue.Tests.Infrastructure.MarkdownPromptProviderTests.Em
 **C36** - Texto dentro de comentários HTML é ignorado (CUE-04, AC 7)
 Proof: run unit | Passed Cue.Tests.Infrastructure.MarkdownPromptProviderTests.IgnoresHtmlComments
 
-**C37** - A fala é melhorada antes de persistir: o texto salvo e o publicado são os do LLM, marcados como melhorados (CUE-01, AC 8)
-Proof: run unit | Passed Cue.Tests.Application.TranscriptionPipelineTests.PersistsAndPublishesTheImprovedTextMarkedAsImproved
+**C37** - A fala é persistida e publicada de imediato com o texto cru, marcada como não melhorada (CUE-01, AC 8)
+Proof: run unit | Passed Cue.Tests.Application.TranscriptionPipelineTests.PersistsAndPublishesTheRawTextFirstMarkedNotImproved
 
-**C38** - O LLM recebe o prompt de melhoria e o texto cru da fala (CUE-01, AC 8)
+**C38** - Uma fala só é enviada ao LLM quando a seguinte chega (CUE-01, AC 9)
+Proof: run unit | Passed Cue.Tests.Application.ImprovementChainTests.ImprovesAnUtteranceOnlyWhenTheNextOneArrives
+
+**C39** - O contexto é a fala anterior já melhorada e a seguinte, na ordem de chegada das duas fontes (CUE-01, AC 9)
+Proof: run unit | Passed Cue.Tests.Application.ImprovementChainTests.ContextFollowsArrivalOrderAcrossBothSourcesAndUsesThePreviousImprovedText
+
+**C40** - O texto melhorado substitui o salvo e é publicado (CUE-01, AC 9)
+Proof: run unit | Passed Cue.Tests.Application.ImprovementChainTests.ImprovedTextReplacesTheStoredSegmentAndIsPublished
+
+**C41** - O LLM recebe o prompt de melhoria e a fala (CUE-01, AC 9)
 Proof: run unit | Passed Cue.Tests.Application.SegmentImproverTests.SendsTheRawTextWithTheImprovementPromptAndReturnsTheCorrectedText
 
-**C39** - Com o LLM fora do ar, a fala é salva com o texto original, marcada como não melhorada (CUE-01, AC 9)
+**C42** - Ao encerrar o pipeline, a última fala é melhorada sem fala seguinte (CUE-01, AC 10)
+Proof: run unit | Passed Cue.Tests.Application.TranscriptionPipelineTests.CompletingThePipelineImprovesTheLastUtteranceWithoutAFollowingOne
+
+**C43** - Com o LLM fora do ar, a fala fica com o texto original, não melhorada (CUE-01, AC 11)
+Proof: run unit | Passed Cue.Tests.Application.ImprovementChainTests.FailedImprovementKeepsTheRawSegment
+
+**C44** - O mesmo, pelo pipeline completo (CUE-01, AC 11)
 Proof: run unit | Passed Cue.Tests.Application.TranscriptionPipelineTests.KeepsTheOriginalTextMarkedNotImprovedWhenTheLlmFails
 
-**C40** - Um LLM que demora além do limite vale como não melhorada (CUE-01, AC 9)
+**C45** - Um LLM que passa do limite vale como não melhorada (CUE-01, AC 11)
 Proof: run unit | Passed Cue.Tests.Application.SegmentImproverTests.ReturnsNullWhenTheLlmTimesOut
 
-**C41** - Resposta vazia do LLM vale como não melhorada (CUE-01, AC 9)
+**C46** - Resposta vazia do LLM vale como não melhorada (CUE-01, AC 11)
 Proof: run unit | Passed Cue.Tests.Application.SegmentImproverTests.ReturnsNullWhenTheAnswerIsEmpty
 
-**C42** - Só segmentos melhorados vão ao LLM nas sugestões, e o cru nunca vai (CUE-02, AC 10)
+**C47** - Antes de gerar perguntas o ciclo espera a melhoria da última fala e usa o texto melhorado (CUE-02, AC 11)
+Proof: run unit | Passed Cue.Tests.Application.SuggestionCycleTests.WaitsForThePendingImprovementBeforeAsking
+
+**C48** - Se a espera passar do limite, o ciclo segue só com as falas já melhoradas e avisa (CUE-02, AC 11)
+Proof: run unit | Passed Cue.Tests.Application.SuggestionCycleTests.ProceedsWithTheImprovedSegmentsWhenTheImprovementTakesTooLong
+
+**C49** - O flush melhora a fala que aguarda, sem seguinte, mantendo o contexto anterior (CUE-02, AC 11)
+Proof: run unit | Passed Cue.Tests.Application.ImprovementChainTests.FlushImprovesThePendingUtteranceWithoutAFollowingOne
+
+**C50** - A sessão aplica o flush na reunião atual e ignora outra reunião (CUE-02, AC 11)
+Proof: run unit | Passed Cue.Tests.Application.MeetingSessionTests.FlushImprovesThePendingUtteranceOfTheCurrentMeeting
+
+**C51** - Só falas melhoradas vão ao LLM nas sugestões, e a crua nunca vai (CUE-02, AC 10)
 Proof: run unit | Passed Cue.Tests.Application.SuggestionCycleTests.SendsOnlyImprovedSegmentsToTheLlm
 
-**C43** - Com só segmentos não melhorados o ciclo de sugestões não roda (CUE-02, AC 10)
+**C52** - Com só falas cruas o ciclo de sugestões não roda (CUE-02, AC 10)
 Proof: run unit | Passed Cue.Tests.Application.SuggestionCycleTests.OnlyNotImprovedSegmentsSkipsTheCycle
 
-**C44** - A marca de melhorada vai ao SQLite e volta (CUE-01, AC 8)
+**C53** - O SQLite troca o texto de uma fala e a marca como melhorada, sem tocar nas outras (CUE-01, AC 9)
+Proof: run unit | Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.UpdatesTheTextAndMarksOnlyThatSegmentImproved
+
+**C54** - A marca de melhorada vai ao SQLite e volta (CUE-01, AC 8)
 Proof: run unit | Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.RoundTripsTheImprovedFlag
 
-**C45** - Um banco criado antes ganha a coluna sem perder dados, e as falas antigas ficam como não melhoradas (CUE-01, AC 8)
+**C55** - Um banco criado antes ganha a coluna sem perder dados, e as falas antigas ficam como não melhoradas (CUE-01, AC 8)
 Proof: run unit | Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.AddsTheImprovedColumnToAnExistingDatabaseKeepingItsData
+
+**C56** - A janela troca a linha crua pela melhorada, no mesmo lugar (CUE-01, AC 9)
+Proof: run unit | Passed Cue.Tests.Application.LiveTranscriptViewTests.UpgradeReplacesTheRawLineWithTheImprovedOneKeepingTheOrder
+
+**C57** - O histórico carregado ao abrir a janela promove uma linha crua já exibida (CUE-01, AC 9)
+Proof: run unit | Passed Cue.Tests.Application.LiveTranscriptViewTests.LoadUpgradesARawLineAlreadyShown
 
 ---
 

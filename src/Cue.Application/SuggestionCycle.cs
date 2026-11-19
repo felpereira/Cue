@@ -19,6 +19,8 @@ public sealed class SuggestionCycle
     private readonly TimeSpan timeout;
     private readonly SessionFeed? feed;
     private readonly IPromptProvider? prompts;
+    private readonly IImprovementFlush? flush;
+    private readonly TimeSpan flushTimeout;
 
     private readonly HashSet<(AudioSource, TimeSpan)> analyzed = new();
     private readonly HashSet<string> shown = new();
@@ -32,10 +34,14 @@ public sealed class SuggestionCycle
         ILogger<SuggestionCycle> logger,
         TimeSpan? timeout = null,
         SessionFeed? feed = null,
-        IPromptProvider? prompts = null)
+        IPromptProvider? prompts = null,
+        IImprovementFlush? flush = null,
+        TimeSpan? flushTimeout = null)
     {
         this.feed = feed;
         this.prompts = prompts;
+        this.flush = flush;
+        this.flushTimeout = flushTimeout ?? TimeSpan.FromSeconds(60);
         this.llm = llm;
         this.repository = repository;
         this.notifier = notifier;
@@ -46,6 +52,8 @@ public sealed class SuggestionCycle
 
     public async Task RunAsync(Guid meetingId, CancellationToken cancellationToken)
     {
+        await WaitForPendingImprovementAsync(meetingId, cancellationToken);
+
         if (meetingId != currentMeetingId)
         {
             currentMeetingId = meetingId;
@@ -79,6 +87,26 @@ public sealed class SuggestionCycle
         }
 
         await ShowNewQuestionsAsync(meetingId, questions, cancellationToken);
+    }
+
+    /// <summary>Lets the last utterance finish its improvement, so the questions see every sentence up to now.</summary>
+    private async Task WaitForPendingImprovementAsync(Guid meetingId, CancellationToken cancellationToken)
+    {
+        if (flush is null)
+        {
+            return;
+        }
+
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(flushTimeout);
+        try
+        {
+            await flush.FlushAsync(meetingId, limit.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Waiting for the pending improvement timed out; only the segments already improved are used.");
+        }
     }
 
     private async Task<string?> TryAskLlmAsync(List<TranscriptSegment> fresh, CancellationToken cancellationToken)

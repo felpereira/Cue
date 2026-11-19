@@ -98,6 +98,36 @@ public class LiveTranscriptViewTests
     }
 
     [Fact]
+    public void UpgradeReplacesTheRawLineWithTheImprovedOneKeepingTheOrder()
+    {
+        var view = new LiveTranscriptView(Start);
+        view.Add(Segment(AudioSource.Me, 5, "antes"));
+        view.Add(new TranscriptSegment(MeetingId, AudioSource.System, TimeSpan.FromTicks(123456789), "o irais"));
+        view.Add(Segment(AudioSource.Me, 30, "depois"));
+        var improved = new TranscriptSegment(MeetingId, AudioSource.System, TimeSpan.FromMilliseconds(12345), "O Irã.", isImproved: true);
+
+        var changed = view.Upgrade(improved);
+
+        Assert.True(changed);
+        Assert.Equal(
+            ["[Me 00:00:05] antes", "[System 00:00:12] O Irã.", "[Me 00:00:30] depois"],
+            view.Lines.Select(l => l.Text));
+        Assert.False(view.Upgrade(improved));
+        Assert.False(view.Upgrade(new TranscriptSegment(MeetingId, AudioSource.Me, TimeSpan.FromSeconds(99), "x", isImproved: true)));
+    }
+
+    [Fact]
+    public void LoadUpgradesARawLineAlreadyShown()
+    {
+        var view = new LiveTranscriptView(Start);
+        view.Add(Segment(AudioSource.Me, 5, "o irais"));
+
+        view.Load([new TranscriptSegment(MeetingId, AudioSource.Me, TimeSpan.FromSeconds(5), "O Irã.", isImproved: true)], []);
+
+        Assert.Equal("[Me 00:00:05] O Irã.", Assert.Single(view.Lines).Text);
+    }
+
+    [Fact]
     public void DescribesStoppedWithFailedSources() =>
         Assert.Equal(
             "Captura parada | Falha: Me, System",

@@ -38,6 +38,22 @@ public sealed class InMemoryRepository : IMeetingRepository
         return Task.CompletedTask;
     }
 
+    public Task UpdateSegmentAsync(TranscriptSegment segment, CancellationToken cancellationToken)
+    {
+        lock (Segments)
+        {
+            var index = Segments.FindIndex(s =>
+                s.MeetingId == segment.MeetingId && s.Source == segment.Source
+                && (long)s.StartOffset.TotalMilliseconds == (long)segment.StartOffset.TotalMilliseconds);
+            if (index >= 0)
+            {
+                Segments[index] = segment;
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
     public Task AppendQuestionAsync(SuggestedQuestion question, CancellationToken cancellationToken)
     {
         Questions.Add(question);
@@ -119,6 +135,21 @@ public sealed class FakePromptProvider : IPromptProvider
     public FakePromptProvider(Func<PromptKind, string> respond) => this.respond = respond;
 
     public string Get(PromptKind kind) => respond(kind);
+}
+
+public sealed class FakeImprovementFlush : IImprovementFlush
+{
+    private readonly Func<Guid, CancellationToken, Task> run;
+
+    public FakeImprovementFlush(Func<Guid, CancellationToken, Task> run) => this.run = run;
+
+    public List<Guid> Calls { get; } = new();
+
+    public Task FlushAsync(Guid meetingId, CancellationToken cancellationToken)
+    {
+        Calls.Add(meetingId);
+        return run(meetingId, cancellationToken);
+    }
 }
 
 public sealed class FakeNotifier : INotifier

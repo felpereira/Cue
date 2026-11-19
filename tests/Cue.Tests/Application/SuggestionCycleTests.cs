@@ -31,8 +31,14 @@ public class SuggestionCycleTests
             Notifier = new FakeNotifier(Log);
         }
 
-        public SuggestionCycle CreateCycle(ILlmClient llm, TimeSpan? timeout = null, SessionFeed? feed = null, IPromptProvider? prompts = null) =>
-            new(llm, Repository, Notifier, new FakeClock(), Logger, timeout ?? TimeSpan.FromSeconds(30), feed, prompts);
+        public SuggestionCycle CreateCycle(
+            ILlmClient llm,
+            TimeSpan? timeout = null,
+            SessionFeed? feed = null,
+            IPromptProvider? prompts = null,
+            IImprovementFlush? flush = null,
+            TimeSpan? flushTimeout = null) =>
+            new(llm, Repository, Notifier, new FakeClock(), Logger, timeout ?? TimeSpan.FromSeconds(30), feed, prompts, flush, flushTimeout);
 
         public void AddSegment(string text, int offsetSeconds, AudioSource source = AudioSource.System, bool improved = true) =>
             Repository.Segments.Add(new TranscriptSegment(MeetingId, source, TimeSpan.FromSeconds(offsetSeconds), text, improved));
@@ -60,6 +66,45 @@ public class SuggestionCycleTests
         Assert.Contains("Vamos revisar o orçamento", llm.Requests[0].User);
         Assert.Contains("Segundo trecho novo", llm.Requests[1].User);
         Assert.DoesNotContain("As verticalizadas subiram", llm.Requests[1].User);
+    }
+
+    [Fact]
+    public async Task WaitsForThePendingImprovementBeforeAsking()
+    {
+        var rig = new Rig();
+        rig.AddSegment("texto cru da frase 15", 10, improved: false);
+        var flush = new FakeImprovementFlush((_, _) =>
+        {
+            rig.Repository.Segments[0] = new TranscriptSegment(
+                MeetingId, AudioSource.System, TimeSpan.FromSeconds(10), "Texto melhorado da frase 15.", isImproved: true);
+            return Task.CompletedTask;
+        });
+        var llm = new FakeLlm((_, _) => Json("P?"));
+
+        await rig.CreateCycle(llm, flush: flush).RunAsync(MeetingId, CancellationToken.None);
+
+        Assert.Equal([MeetingId], flush.Calls);
+        var request = Assert.Single(llm.Requests);
+        Assert.Contains("Texto melhorado da frase 15.", request.User);
+        Assert.DoesNotContain("texto cru da frase 15", request.User);
+    }
+
+    [Fact]
+    public async Task ProceedsWithTheImprovedSegmentsWhenTheImprovementTakesTooLong()
+    {
+        var rig = new Rig();
+        rig.AddSegment("já melhorada", 5);
+        rig.AddSegment("ainda crua", 9, improved: false);
+        var flush = new FakeImprovementFlush(async (_, token) => await Task.Delay(Timeout.Infinite, token));
+        var llm = new FakeLlm((_, _) => Json("P?"));
+
+        await rig.CreateCycle(llm, flush: flush, flushTimeout: TimeSpan.FromMilliseconds(50))
+            .RunAsync(MeetingId, CancellationToken.None);
+
+        var request = Assert.Single(llm.Requests);
+        Assert.Contains("já melhorada", request.User);
+        Assert.DoesNotContain("ainda crua", request.User);
+        Assert.Contains(rig.Logger.Entries, e => e.Level >= LogLevel.Warning && e.Message.Contains("timed out"));
     }
 
     [Fact]
