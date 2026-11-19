@@ -224,8 +224,8 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Assinaturas conforme o design; Application compila só com Domain e `Microsoft.Extensions.Logging.Abstractions`
-- [ ] `dotnet build Cue.sln --nologo` passa sem warnings de nullable
+- [x] Assinaturas conforme o design; Application compila só com Domain e `Microsoft.Extensions.Logging.Abstractions`
+- [x] `dotnet build Cue.sln --nologo` passa sem warnings de nullable
 
 **Tests**: none
 **Gate**: build
@@ -709,7 +709,7 @@ Proof: run unit | Passed Cue.Tests.EndToEndTests.FullCycleProducesSegmentsQuesti
 
 The feature's live state, written as it happens - a compaction gives no warning.
 
-**Settled mid-build:** (1) Build line `none` até a T1, depois restaurada - user: "A". (2) NAudio 3.3.0 só suporta net9.0; usado NAudio 2.2.1 (net8.0-windows), mesma biblioteca da lista permitida, versão corrigida no design - ajuste técnico sem mudança de dependência; avisar o usuário no relatório. (3) `RollForward=Major` em Cue.Tests porque só o runtime WindowsDesktop 10 está instalado.
+**Settled mid-build:** (1) Build line `none` até a T1, depois restaurada - user: "A". (2) NAudio 3.3.0 só suporta net9.0; usado NAudio 2.2.1 (net8.0-windows), mesma biblioteca da lista permitida, versão corrigida no design - ajuste técnico sem mudança de dependência; avisar o usuário no relatório. (4) Ports de áudio usam PCM 16 kHz mono 16 bits (`ReadOnlyMemory<short>`) já convertido pela Infrastructure, em vez de `byte` + `WaveFormatInfo` do design. (3) `RollForward=Major` em Cue.Tests porque só o runtime WindowsDesktop 10 está instalado.
 **Dispatched:** none
 **Walked:** none
 
