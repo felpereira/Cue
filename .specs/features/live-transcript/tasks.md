@@ -94,13 +94,13 @@ T5 → T6 → T7
 
 **Done when**:
 
-- [ ] Fala vira `[Me 00:03:12] texto`; pergunta vira `? texto`
-- [ ] `Load` entrega o snapshot em ordem de instante, com cada pergunta na posição de `ShownAt` menos o início da reunião
-- [ ] Evento depois do `Load` entra no fim; evento já presente no snapshot é ignorado; evento chegado antes do `Load` sobrevive a ele
-- [ ] Caracteres de controle e quebras de linha do texto viram espaço
-- [ ] `Describe` devolve "Captura parada", "Capturando: <origens ativas>", a fonte que falhou mantendo a outra, "Modelo de transcrição ausente" e o aviso de falha de transcrição
-- [ ] 12 testes novos em `LiveTranscriptViewTests` passam
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] Fala vira `[Me 00:03:12] texto`; pergunta vira `? texto`
+- [x] `Load` entrega o snapshot em ordem de instante, com cada pergunta na posição de `ShownAt` menos o início da reunião
+- [x] Evento depois do `Load` entra no fim; evento já presente no snapshot é ignorado; evento chegado antes do `Load` sobrevive a ele
+- [x] Caracteres de controle e quebras de linha do texto viram espaço
+- [x] `Describe` devolve "Captura parada", "Capturando: <origens ativas>", a fonte que falhou mantendo a outra, "Modelo de transcrição ausente" e o aviso de falha de transcrição
+- [x] 12 testes novos em `LiveTranscriptViewTests` passam
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
 **Gate**: quick
