@@ -1,0 +1,188 @@
+using Cue.Application;
+using Cue.Domain;
+using Microsoft.Extensions.Logging;
+
+namespace Cue.Tests.Application;
+
+public class MeetingSessionTests
+{
+    private sealed class FakeSummaryGenerator : ISummaryGenerator
+    {
+        public List<Meeting> Requests { get; } = new();
+
+        public Task GenerateAsync(Meeting meeting, CancellationToken cancellationToken)
+        {
+            Requests.Add(meeting);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class Rig
+    {
+        public FakeCaptureSource Me { get; } = new(AudioSource.Me);
+        public FakeCaptureSource System { get; } = new(AudioSource.System);
+        public InMemoryRepository Repository { get; } = new();
+        public FakeNotifier Notifier { get; } = new();
+        public FakeIndicator Indicator { get; } = new();
+        public FakeSummaryGenerator Summary { get; } = new();
+        public ListLogger<MeetingSession> Logger { get; } = new();
+        public MeetingSession Session { get; private set; } = null!;
+
+        public static Rig Create(bool transcriberAvailable = true, Action<Rig>? configure = null)
+        {
+            var rig = new Rig();
+            configure?.Invoke(rig);
+            rig.Session = new MeetingSession(
+                [rig.Me, rig.System],
+                new FakeTranscriber(_ => "fala", transcriberAvailable),
+                rig.Repository,
+                rig.Summary,
+                rig.Notifier,
+                rig.Indicator,
+                new FakeClock(),
+                rig.Logger,
+                new ListLogger<TranscriptionPipeline>());
+            return rig;
+        }
+    }
+
+    private static void Speak(FakeCaptureSource source)
+    {
+        var tone = new short[16000];
+        for (var i = 0; i < tone.Length; i++)
+        {
+            tone[i] = (short)(8000 * Math.Sin(2 * Math.PI * 440 * i / 16000));
+        }
+
+        source.Emit(tone);
+        source.Emit(new short[16000]);
+    }
+
+    [Fact]
+    public async Task StartOpensSessionAndLightsIndicator()
+    {
+        var rig = Rig.Create();
+
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        Assert.True(rig.Session.IsActive);
+        Assert.True(rig.Me.Started);
+        Assert.True(rig.System.Started);
+        Assert.Equal([true], rig.Indicator.States);
+        Assert.Equal(MeetingStatus.Active, Assert.Single(rig.Repository.Meetings).Status);
+    }
+
+    [Fact]
+    public async Task StopClosesSessionAndClearsIndicator()
+    {
+        var rig = Rig.Create();
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        await rig.Session.StopAsync(CancellationToken.None);
+
+        Assert.False(rig.Session.IsActive);
+        Assert.True(rig.Me.Stopped);
+        Assert.True(rig.System.Stopped);
+        Assert.Equal([true, false], rig.Indicator.States);
+        Assert.Equal(MeetingStatus.Ended, rig.Repository.Meetings[^1].Status);
+    }
+
+    [Fact]
+    public async Task StopGeneratesSummary()
+    {
+        var rig = Rig.Create();
+        await rig.Session.StartAsync(CancellationToken.None);
+        Speak(rig.Me);
+
+        await rig.Session.StopAsync(CancellationToken.None);
+
+        Assert.Equal(AudioSource.Me, Assert.Single(rig.Repository.Segments).Source);
+        var requested = Assert.Single(rig.Summary.Requests);
+        Assert.Equal(rig.Repository.Meetings[0].Id, requested.Id);
+    }
+
+    [Fact]
+    public async Task StartWhileActiveIsIgnored()
+    {
+        var rig = Rig.Create();
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        Assert.Single(rig.Repository.Meetings);
+        Assert.Equal([true], rig.Indicator.States);
+    }
+
+    [Fact]
+    public async Task MissingModelNotifiesAndDoesNotCapture()
+    {
+        var rig = Rig.Create(transcriberAvailable: false);
+
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        Assert.False(rig.Session.IsActive);
+        Assert.False(rig.Me.Started);
+        Assert.False(rig.System.Started);
+        Assert.Empty(rig.Indicator.States);
+        Assert.Contains(rig.Notifier.Notifications, n => n.Message == "Modelo de transcrição ausente");
+        Assert.Contains(rig.Logger.Entries, e => e.Level == LogLevel.Error);
+    }
+
+    [Fact]
+    public async Task SourceFailureKeepsOtherSourceRunning()
+    {
+        var rig = Rig.Create(configure: r => r.Me.ThrowOnStart = true);
+
+        await rig.Session.StartAsync(CancellationToken.None);
+        Speak(rig.System);
+        rig.System.Fail(new InvalidOperationException("device removed"));
+        await rig.Session.StopAsync(CancellationToken.None);
+
+        Assert.False(rig.Me.Started);
+        Assert.True(rig.System.Started);
+        Assert.Equal(AudioSource.System, Assert.Single(rig.Repository.Segments).Source);
+        Assert.Equal(2, rig.Logger.Entries.Count(e => e.Level == LogLevel.Error));
+    }
+
+    [Fact]
+    public async Task AllSourcesFailingToStartDoesNotLeaveSessionActive()
+    {
+        var rig = Rig.Create(configure: r =>
+        {
+            r.Me.ThrowOnStart = true;
+            r.System.ThrowOnStart = true;
+        });
+
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        Assert.False(rig.Session.IsActive);
+        Assert.DoesNotContain(true, rig.Indicator.States);
+        Assert.Empty(rig.Summary.Requests);
+    }
+
+    [Fact]
+    public async Task EmptySessionSkipsSummary()
+    {
+        var rig = Rig.Create();
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        await rig.Session.StopAsync(CancellationToken.None);
+
+        Assert.Empty(rig.Summary.Requests);
+        Assert.Contains(rig.Logger.Entries, e => e.Message.Contains("sessão vazia"));
+    }
+
+    [Fact]
+    public async Task ShutdownStopsActiveSession()
+    {
+        var rig = Rig.Create();
+        await rig.Session.StartAsync(CancellationToken.None);
+        Speak(rig.System);
+
+        await rig.Session.DisposeAsync();
+
+        Assert.False(rig.Session.IsActive);
+        Assert.True(rig.System.Stopped);
+        Assert.Single(rig.Summary.Requests);
+    }
+}

@@ -281,12 +281,12 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Start abre sessão e acende o indicador; Stop encerra, apaga o indicador e chama o resumo
-- [ ] Start com sessão ativa é ignorado; modelo ausente notifica "Modelo de transcrição ausente" e não captura
-- [ ] Falha de uma fonte não para a outra; sessão sem segmentos não gera resumo e loga "sessão vazia"
-- [ ] `StopAsync` por encerramento do app gera resumo antes de sair
-- [ ] Testes `MeetingSessionTests`: 8 testes passam
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] Start abre sessão e acende o indicador; Stop encerra, apaga o indicador e chama o resumo
+- [x] Start com sessão ativa é ignorado; modelo ausente notifica "Modelo de transcrição ausente" e não captura
+- [x] Falha de uma fonte não para a outra; sessão sem segmentos não gera resumo e loga "sessão vazia"
+- [x] `StopAsync` por encerramento do app gera resumo antes de sair
+- [x] Testes `MeetingSessionTests`: 9 testes passam
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
 **Gate**: quick
@@ -709,7 +709,7 @@ Proof: run unit | Passed Cue.Tests.EndToEndTests.FullCycleProducesSegmentsQuesti
 
 The feature's live state, written as it happens - a compaction gives no warning.
 
-**Settled mid-build:** (1) Build line `none` até a T1, depois restaurada - user: "A". (2) NAudio 3.3.0 só suporta net9.0; usado NAudio 2.2.1 (net8.0-windows), mesma biblioteca da lista permitida, versão corrigida no design - ajuste técnico sem mudança de dependência; avisar o usuário no relatório. (4) Ports de áudio usam PCM 16 kHz mono 16 bits (`ReadOnlyMemory<short>`) já convertido pela Infrastructure, em vez de `byte` + `WaveFormatInfo` do design. (3) `RollForward=Major` em Cue.Tests porque só o runtime WindowsDesktop 10 está instalado.
+**Settled mid-build:** (1) Build line `none` até a T1, depois restaurada - user: "A". (2) NAudio 3.3.0 só suporta net9.0; usado NAudio 2.2.1 (net8.0-windows), mesma biblioteca da lista permitida, versão corrigida no design - ajuste técnico sem mudança de dependência; avisar o usuário no relatório. (4) Ports de áudio usam PCM 16 kHz mono 16 bits (`ReadOnlyMemory<short>`) já convertido pela Infrastructure, em vez de `byte` + `WaveFormatInfo` do design. (5) `MeetingSession` chama o resumo por `ISummaryGenerator` (definida no mesmo arquivo; `SummaryService` a implementa na T12), e implementa `IAsyncDisposable` para o encerramento do app; teste extra `AllSourcesFailingToStartDoesNotLeaveSessionActive`. (3) `RollForward=Major` em Cue.Tests porque só o runtime WindowsDesktop 10 está instalado.
 **Dispatched:** none
 **Walked:** none
 
