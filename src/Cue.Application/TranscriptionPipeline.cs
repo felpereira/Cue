@@ -15,6 +15,7 @@ public sealed class TranscriptionPipeline
     private readonly ITranscriber transcriber;
     private readonly IMeetingRepository repository;
     private readonly ILogger<TranscriptionPipeline> logger;
+    private readonly SessionFeed? feed;
     private readonly Dictionary<AudioSource, Channel<Utterance>> queues = new();
     private readonly List<Task> consumers = new();
 
@@ -22,12 +23,14 @@ public sealed class TranscriptionPipeline
         Guid meetingId,
         ITranscriber transcriber,
         IMeetingRepository repository,
-        ILogger<TranscriptionPipeline> logger)
+        ILogger<TranscriptionPipeline> logger,
+        SessionFeed? feed = null)
     {
         this.meetingId = meetingId;
         this.transcriber = transcriber;
         this.repository = repository;
         this.logger = logger;
+        this.feed = feed;
     }
 
     public void Start()
@@ -76,10 +79,12 @@ public sealed class TranscriptionPipeline
 
                 var segment = new TranscriptSegment(meetingId, source, utterance.StartOffset, text);
                 await repository.AppendSegmentAsync(segment, CancellationToken.None);
+                feed?.PublishSegment(segment);
             }
             catch (Exception exception)
             {
                 logger.LogError(exception, "Failed to transcribe or persist a {Source} utterance.", source);
+                feed?.PublishStatus(feed.Status with { Warning = $"Falha ao transcrever {source}" });
             }
         }
     }

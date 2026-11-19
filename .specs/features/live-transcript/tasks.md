@@ -119,11 +119,11 @@ T5 → T6 → T7
 
 **Done when**:
 
-- [ ] O segmento é publicado só depois de gravado, com a mesma origem, instante e texto
-- [ ] Falha ao transcrever publica `CaptureStatus` com `Warning` e a captura segue
-- [ ] Sem feed (`null`), o comportamento anterior é idêntico
-- [ ] 2 testes novos passam e os testes de pipeline existentes continuam passando
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] O segmento é publicado só depois de gravado, com a mesma origem, instante e texto
+- [x] Falha ao transcrever publica `CaptureStatus` com `Warning` e a captura segue
+- [x] Sem feed (`null`), o comportamento anterior é idêntico
+- [x] 2 testes novos passam e os testes de pipeline existentes continuam passando
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
 **Gate**: quick

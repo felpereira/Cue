@@ -30,6 +30,49 @@ public class TranscriptionPipelineTests
     }
 
     [Fact]
+    public async Task PublishesSegmentAfterPersisting()
+    {
+        var meetingId = Guid.NewGuid();
+        var repository = new InMemoryRepository();
+        var feed = new SessionFeed();
+        var published = new List<(TranscriptSegment Segment, bool AlreadyPersisted)>();
+        feed.SegmentAdded += segment => published.Add((segment, repository.Segments.Contains(segment)));
+        var pipeline = new TranscriptionPipeline(
+            meetingId, new FakeTranscriber(_ => "bom dia"), repository, new ListLogger<TranscriptionPipeline>(), feed);
+        pipeline.Start();
+
+        pipeline.Enqueue(AudioSource.System, Speech(12));
+        await pipeline.CompleteAsync();
+
+        var (segment, alreadyPersisted) = Assert.Single(published);
+        Assert.True(alreadyPersisted);
+        Assert.Equal(meetingId, segment.MeetingId);
+        Assert.Equal(AudioSource.System, segment.Source);
+        Assert.Equal(TimeSpan.FromSeconds(12), segment.StartOffset);
+        Assert.Equal("bom dia", segment.Text);
+    }
+
+    [Fact]
+    public async Task PublishesWarningWhenTranscriptionFails()
+    {
+        var repository = new InMemoryRepository();
+        var feed = new SessionFeed();
+        var statuses = new List<CaptureStatus>();
+        feed.StatusChanged += statuses.Add;
+        var transcriber = new FakeTranscriber(call => call == 1 ? throw new InvalidOperationException("boom") : "segunda");
+        var pipeline = new TranscriptionPipeline(
+            Guid.NewGuid(), transcriber, repository, new ListLogger<TranscriptionPipeline>(), feed);
+        pipeline.Start();
+
+        pipeline.Enqueue(AudioSource.Me, Speech(0));
+        pipeline.Enqueue(AudioSource.Me, Speech(3));
+        await pipeline.CompleteAsync();
+
+        Assert.Equal("Falha ao transcrever Me", Assert.Single(statuses).Warning);
+        Assert.Equal("segunda", Assert.Single(repository.Segments).Text);
+    }
+
+    [Fact]
     public async Task SkipsEmptyText()
     {
         var repository = new InMemoryRepository();
