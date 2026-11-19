@@ -1,6 +1,6 @@
 # live-transcript proofs
 
-**HEAD**: cf51d9a
+**HEAD**: 6510c16
 **Tree**: clean
 **Shell**: C:/Program Files/Git\bin\bash.exe
 **Result**: 26 pass, 0 fail
@@ -11,7 +11,7 @@
 | C2 | `walk - abrir a janela, clicar no item outra vez e ver uma só janela` | pass (Walked) |
 | C3 | `run unit / Passed Cue.Tests.Application.TranscriptionPipelineTests.PublishesSegmentAfterPersisting` | pass |
 | C4 | `run unit / Passed Cue.Tests.Application.LiveTranscriptViewTests.FormatsSpeechWithSourceAndOffset` | pass |
-| C5 | `run unit / Passed Cue.Tests.Application.LiveTranscriptViewTests.EventAlreadyInSnapshotIsIgnored` | pass |
+| C5 | `run unit / Passed Cue.Tests.Application.LiveTranscriptViewTests.LiveSegmentAndItsMillisecondStoredCopyAreOneLi` | pass |
 | C6 | `run unit / Passed Cue.Tests.Application.LiveTranscriptViewTests.LoadOrdersSnapshotAndPlacesQuestionsByShownAt` | pass |
 | C7 | `walk - com a captura ligada, fechar a janela, ver o ícone vermelho e reabrir pelo menu` | pass (Walked) |
 | C8 | `run unit / Passed Cue.Tests.Application.LiveTranscriptViewTests.DescribesStopped` | pass |
@@ -39,19 +39,19 @@
 `Run unit` - exit 0
 
 ```
-  Passed Cue.Tests.Application.SuggestionCycleTests.LlmFailureSkipsCycle [< 1 ms]
-  Passed Cue.Tests.Application.SuggestionCycleTests.PersistsBeforeToast [< 1 ms]
-[xUnit.net 00:00:00.54]   Finished:    Cue.Tests
-  Passed Cue.Tests.Application.SuggestionCycleTests.PunctuationOnlyQuestionIsDropped [< 1 ms]
-  Passed Cue.Tests.Application.SuggestionCycleTests.AllDuplicatesProduceNoToast [< 1 ms]
-  Passed Cue.Tests.Infrastructure.OllamaClientTests.PostsToChatEndpoint [7 ms]
-  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.RoundTripsMeetingSegmentsQuestions [169 ms]
-  Passed Cue.Tests.EndToEndTests.FullCycleProducesSegmentsQuestionsAndSummary [226 ms]
-  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.ReopeningKeepsExistingDataAndSchema [49 ms]
-  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.EnforcesSourceCheck [46 ms]
+  Passed Cue.Tests.Infrastructure.OllamaClientTests.TimeoutThrowsLlmUnavailable [59 ms]
+  Passed Cue.Tests.Infrastructure.OllamaClientTests.DefaultHandlerFollowsNoRedirectsAndUsesNoProxy [< 1 ms]
+  Passed Cue.Tests.Infrastructure.OllamaClientTests.ErrorStatusThrowsLlmUnavailable [< 1 ms]
+[xUnit.net 00:00:00.59]   Finished:    Cue.Tests
+  Passed Cue.Tests.Infrastructure.OllamaClientTests.RemoteEndpointThrowsOnConstruction [< 1 ms]
+  Passed Cue.Tests.Infrastructure.OllamaClientTests.PostsToChatEndpoint [5 ms]
+  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.RoundTripsMeetingSegmentsQuestions [193 ms]
+  Passed Cue.Tests.EndToEndTests.FullCycleProducesSegmentsQuestionsAndSummary [248 ms]
+  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.ReopeningKeepsExistingDataAndSchema [55 ms]
+  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.EnforcesSourceCheck [49 ms]
 
 Test Run Successful.
-Total tests: 115
-     Passed: 115
- Total time: 0,9533 Seconds
+Total tests: 118
+     Passed: 118
+ Total time: 1,0061 Seconds
 ```
