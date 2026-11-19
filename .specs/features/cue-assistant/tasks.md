@@ -165,9 +165,9 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] "O que são verticalizadas?" e " o que sao... verticalizadas " conforme regra: caixa e pontuação ignoradas (acentos preservados)
-- [ ] Testes `QuestionNormalizerTests`: 2 testes passam
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] "O que são verticalizadas?" e "  o QUE são,   verticalizadas!! " normalizam igual; acentos preservados
+- [x] Testes `QuestionNormalizerTests`: 2 testes passam
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
 **Gate**: quick
