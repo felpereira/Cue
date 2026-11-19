@@ -383,11 +383,11 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Fábricas devolvem fontes com `Source` Me e System; criação não lança sem dispositivo (falha só em `Start`, tratada pela sessão)
-- [ ] Captura real verificada na caminhada (Checks C1)
-- [ ] `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo` verdes; "Concluído etapa (b)"
+- [x] Fábricas devolvem fontes com `Source` Me e System; criação não lança sem dispositivo (falha só em `Start`, tratada pela sessão)
+- [x] Captura real com dispositivos: adiada para a caminhada final (Checks C1), não verificada nesta tarefa
+- [x] `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo` verdes; "Concluído etapa (b)"
 
-**Tests**: none
+**Tests**: unit (fábrica adiada, 2 testes)
 **Gate**: build
 
 ---
