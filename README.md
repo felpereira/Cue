@@ -30,9 +30,13 @@ Dados e logs ficam em `%LOCALAPPDATA%\Cue` (`cue.db`, `logs\`).
 
 `src/Cue.Host/appsettings.json`: endpoint e modelo do LLM (somente host loopback; qualquer outro é rejeitado), caminho do modelo Whisper, intervalo das sugestões, pasta dos resumos e caminhos do banco e dos logs.
 
+## Melhoria de cada fala
+
+Cada fala transcrita pelo Whisper passa pelo Ollama, que corrige ortografia, pontuação e palavras reconhecidas errado, antes de ser salva e mostrada. Só falas melhoradas são usadas para sugerir perguntas. Se o Ollama falhar, a fala é salva com o texto original, marcada como não melhorada, e não entra nas sugestões. O prompt é o `melhoria.md`.
+
 ## Prompts editáveis
 
-Os prompts de perguntas, de resumo e de notas parciais ficam em `%LOCALAPPDATA%\Cue\prompts` (`perguntas.md`, `resumo.md`, `notas-parciais.md`). O Cue cria os arquivos com o texto padrão na primeira execução e nunca os sobrescreve. Edite quando quiser: o arquivo é lido a cada uso. Texto dentro de `<!-- -->` é ignorado. Se o arquivo ficar vazio, vale o texto padrão. Mantenha o formato JSON pedido no início de cada arquivo, ou as perguntas e o resumo não saem como esperado.
+Os prompts de perguntas, de resumo e de notas parciais ficam em `%LOCALAPPDATA%\Cue\prompts` (`perguntas.md`, `resumo.md`, `notas-parciais.md`, `melhoria.md`). O Cue cria os arquivos com o texto padrão na primeira execução e nunca os sobrescreve. Edite quando quiser: o arquivo é lido a cada uso. Texto dentro de `<!-- -->` é ignorado. Se o arquivo ficar vazio, vale o texto padrão. Mantenha o formato JSON pedido no início de cada arquivo, ou as perguntas e o resumo não saem como esperado.
 
 ## Degradação
 

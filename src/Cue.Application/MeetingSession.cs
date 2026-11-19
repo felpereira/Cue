@@ -26,6 +26,7 @@ public sealed class MeetingSession : IAsyncDisposable
     private readonly List<RunningSource> running = new();
     private readonly SessionFeed? feed;
     private readonly ILlmHealthCheck? llmCheck;
+    private readonly SegmentImprover? improver;
     private readonly object statusLock = new();
     private readonly HashSet<AudioSource> activeSources = new();
     private readonly HashSet<AudioSource> failedSources = new();
@@ -45,8 +46,10 @@ public sealed class MeetingSession : IAsyncDisposable
         ILogger<MeetingSession> logger,
         ILogger<TranscriptionPipeline> pipelineLogger,
         SessionFeed? feed = null,
-        ILlmHealthCheck? llmCheck = null)
+        ILlmHealthCheck? llmCheck = null,
+        SegmentImprover? improver = null)
     {
+        this.improver = improver;
         this.feed = feed;
         this.llmCheck = llmCheck;
         this.sources = sources;
@@ -159,7 +162,7 @@ public sealed class MeetingSession : IAsyncDisposable
         newMeeting.Start(clock.UtcNow);
         await repository.SaveMeetingAsync(newMeeting, cancellationToken);
 
-        var newPipeline = new TranscriptionPipeline(newMeeting.Id, transcriber, repository, pipelineLogger, feed);
+        var newPipeline = new TranscriptionPipeline(newMeeting.Id, transcriber, repository, pipelineLogger, feed, improver);
         newPipeline.Start();
 
         lock (statusLock)

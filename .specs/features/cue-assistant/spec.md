@@ -4,6 +4,7 @@
 **Revised**: 2026-11-19 - user: "baixe para o minimo, possa colocar a cada 30 seguindos" (intervalo de sugestões: 30 s a 10 min, em segundos)
 **Revised**: 2026-11-19 - user: "adicione um teste na LLM antes de iniciar a transcrição" (teste do Ollama ao iniciar; falha avisa e a captura segue; confere servidor e modelo)
 **Revised**: 2026-11-19 - user: "Agora eu gostaria que vc transformasse todos os prompts em arquivo.MD que eu possa editar a qualquer momento antes de iniciar" (prompts de perguntas, resumo e notas parciais em arquivos .md editáveis)
+**Revised**: 2026-11-19 - user: "cada frase, transcrita antes de consolidar ela. preciso que a frase seja melhorada pela IA. pq a transcrição tem problemas de escrita então precisa ser melhorada. e as frases para as perguntas só devem ser utilizadas se foram melhoradas"; schema: "Nova coluna na tabela de falas"; falha: "Salvar o texto original, marcado"; momento: "Só depois de melhorada"
 
 ## Problem Statement
 
@@ -43,7 +44,7 @@ Em reuniões, termos técnicos não explicados, premissas ocultas e decisões se
 | Intervalo de sugestões | 7 min (420 s), configurável de 30 s a 10 min em `Suggestions:IntervalSeconds` | Resposta do usuário: "3 perguntas a cada 5-10 min"; depois: "baixe para o minimo, possa colocar a cada 30 seguindos" | y |
 | Exibição das perguntas | Toast do Windows, até 3 por toast (Q2 confirmado: "Até 3 por toast") | Pacote de toast permitido no briefing | y (Q2 e Q3: "A seria boom. Otimo") |
 | Local do resumo | `%USERPROFILE%\Documents\Cue\<yyyy-MM-dd_HHmm>.md` e linha em SQLite | Resposta Q5: arquivo MD | y |
-| Banco SQLite | `%LOCALAPPDATA%\Cue\cue.db`, schema novo (nenhum existente) | Sem schema prévio | n |
+| Banco SQLite | `%LOCALAPPDATA%\Cue\cue.db`, schema novo; a coluna `improved` de `segments` é acrescentada por `ALTER TABLE` em bancos criados antes dela | Sem schema prévio | n |
 | Retenção | Dados ficam até o usuário apagar o arquivo manualmente | Sem exclusão no escopo | n |
 | Log | `Microsoft.Extensions.Logging` com arquivo em `%LOCALAPPDATA%\Cue\logs` | Degradação exige log | n |
 | Idioma | Whisper fixo em `pt` (pt-BR); perguntas e resumo em português | Resposta Q1: "Fixo pt-br" | y |
@@ -69,6 +70,8 @@ Em reuniões, termos técnicos não explicados, premissas ocultas e decisões se
 5. WHEN o usuário escolhe "Parar captura" THEN o sistema SHALL encerrar a captura, restaurar o ícone neutro e fechar a sessão.
 6. IF o arquivo do modelo Whisper não existe THEN o sistema SHALL registrar erro no log, avisar por toast "Modelo de transcrição ausente" e permanecer em execução sem capturar.
 7. IF um dos dispositivos de áudio falha ou é removido durante a captura THEN o sistema SHALL registrar o erro no log e continuar capturando o outro fluxo.
+8. WHEN o transcritor devolve um trecho de fala THEN o sistema SHALL, antes de persistir o segmento e de exibi-lo, enviar o texto ao LLM local com o prompt de melhoria (corrigir a escrita sem acrescentar, remover nem resumir informação) e persistir o texto devolvido marcado como melhorado.
+9. IF o LLM está indisponível, excede 20 segundos ou devolve texto vazio ao melhorar um trecho THEN o sistema SHALL registrar aviso no log e persistir o texto original do transcritor marcado como não melhorado.
 
 **Independent Test**: Falar ao microfone e tocar um áudio no sistema; conferir segmentos Me e System no SQLite.
 
@@ -91,6 +94,7 @@ Em reuniões, termos técnicos não explicados, premissas ocultas e decisões se
 7. IF o Ollama está indisponível ou excede 30 segundos THEN o sistema SHALL registrar no log, não exibir sugestões naquele ciclo e continuar capturando e transcrevendo.
 8. The system SHALL rejeitar, antes de qualquer conexão, endpoint de LLM cujo host não seja loopback (`localhost`, `127.0.0.1`, `::1`).
 9. WHEN o usuário escolhe "Iniciar captura" THEN o sistema SHALL, antes de abrir qualquer fonte de áudio, testar o Ollama (o servidor responde e o modelo configurado está baixado) e, IF o teste falha THEN SHALL registrar aviso no log, avisar por toast o motivo e iniciar a captura mesmo assim, sem perguntas e resumo.
+10. The system SHALL usar para a sugestão de perguntas somente segmentos marcados como melhorados; um segmento não melhorado nunca é enviado ao LLM para sugestões.
 
 **Independent Test**: Com transcrição contendo "verticalizadas" sem definição, ver toast com a pergunta "O que são verticalizadas?".
 
@@ -128,7 +132,7 @@ Em reuniões, termos técnicos não explicados, premissas ocultas e decisões se
 3. The system SHALL não enviar telemetria.
 4. IF qualquer exceção ocorre em captura, transcrição, LLM ou persistência THEN o sistema SHALL registrar no log e manter o processo vivo.
 5. WHEN o usuário escolhe "Sair" durante uma captura THEN o sistema SHALL parar a captura e gerar o resumo antes de encerrar.
-6. The system SHALL ler os prompts de perguntas, de resumo e de notas parciais de arquivos `.md` (`perguntas.md`, `resumo.md`, `notas-parciais.md`) na pasta `Prompts:Directory` (padrão `%LOCALAPPDATA%\Cue\prompts`), relendo o arquivo a cada uso, de modo que uma edição vale a partir do próximo ciclo ou resumo.
+6. The system SHALL ler os prompts de perguntas, de resumo, de notas parciais e de melhoria da transcrição de arquivos `.md` (`perguntas.md`, `resumo.md`, `notas-parciais.md`, `melhoria.md`) na pasta `Prompts:Directory` (padrão `%LOCALAPPDATA%\Cue\prompts`), relendo o arquivo a cada uso, de modo que uma edição vale a partir do próximo ciclo ou resumo.
 7. IF um arquivo de prompt não existe THEN o sistema SHALL criá-lo com o texto padrão, sem nunca sobrescrever um arquivo existente; IF o arquivo está vazio ou ilegível THEN SHALL usar o texto padrão e registrar aviso no log; texto dentro de comentários HTML (`<!-- -->`) SHALL ser ignorado.
 
 **Independent Test**: Executar sem internet e completar um ciclo iniciar → parar.

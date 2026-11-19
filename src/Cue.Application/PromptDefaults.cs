@@ -22,11 +22,17 @@ public static class PromptDefaults
         "Extraia notas objetivas, em português, deste trecho de reunião: contexto, decisões, ações com responsável, " +
         "dúvidas em aberto e termos técnicos explicados. Responda só com as notas, em tópicos.";
 
+    private const string Improvement =
+        "Você corrige transcrições automáticas de reuniões, em português do Brasil. Corrija ortografia, pontuação, " +
+        "concordância e palavras reconhecidas errado, sem acrescentar, remover nem resumir informações. " +
+        "Responda somente com o texto corrigido, sem aspas e sem comentários.";
+
     public static string For(PromptKind kind) => kind switch
     {
         PromptKind.Questions => Questions,
         PromptKind.Summary => Summary,
         PromptKind.PartialNotes => PartialNotes,
+        PromptKind.Improvement => Improvement,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 }

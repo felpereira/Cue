@@ -62,6 +62,7 @@ public sealed partial class MarkdownPromptProvider : IPromptProvider
         PromptKind.Questions => "perguntas.md",
         PromptKind.Summary => "resumo.md",
         PromptKind.PartialNotes => "notas-parciais.md",
+        PromptKind.Improvement => "melhoria.md",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -92,6 +93,7 @@ public sealed partial class MarkdownPromptProvider : IPromptProvider
         var extra = kind switch
         {
             PromptKind.Questions => " Mantenha a resposta em JSON {\"perguntas\":[...]}; sem isso nenhuma pergunta aparece.",
+            PromptKind.Improvement => " A resposta deve ser só o texto corrigido da fala; se vier com comentários, eles entram na transcrição.",
             PromptKind.Summary => " Mantenha a resposta em JSON com as chaves contexto, decisoes, acoes, duvidas_em_aberto e termos_explicados; sem isso o resumo sai em um bloco só.",
             _ => " Usado só em reuniões longas, para resumir cada parte antes do resumo final.",
         };

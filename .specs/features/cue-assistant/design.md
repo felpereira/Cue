@@ -60,6 +60,18 @@ User: "transformasse todos os prompts em arquivo.MD que eu possa editar a qualqu
 
 ---
 
+## Revisão: melhoria de cada fala pelo LLM
+
+User: "cada frase, transcrita antes de consolidar ela [...] melhorada pela IA [...] e as frases para as perguntas só devem ser utilizadas se foram melhoradas".
+
+- `SegmentImprover` (Application) chama `ILlmClient` com o prompt `PromptKind.Improvement` (arquivo `melhoria.md`) e devolve o texto melhorado ou `null`; nunca lança (falha, 20 s de limite ou resposta vazia = não melhorada).
+- `TranscriptionPipeline`: Whisper, depois `SegmentImprover`, depois persistir e publicar. O texto salvo é o melhorado, ou o original quando `null`. `TranscriptSegment.IsImproved` guarda a marca.
+- `SuggestionCycle` só considera segmentos com `IsImproved`.
+- SQLite: coluna `segments.improved INTEGER NOT NULL DEFAULT 0`, criada no DDL novo e acrescentada por `ALTER TABLE ADD COLUMN` quando falta (bancos antigos; as falas antigas ficam `0`). Aprovado pelo usuário: "Nova coluna na tabela de falas".
+- Risco: o LLM entra no caminho de cada fala. Em CPU lenta a fila de 8 por fonte (`DropOldest`) pode descartar falas antigas; sem Ollama a latência é nula (a falha é imediata).
+
+---
+
 ## Code Reuse Analysis
 
 Greenfield: nada no repositório a reaproveitar. Reuso é de bibliotecas (tabela de pacotes) e de um único padrão: ports no Application, adapters no Infrastructure.

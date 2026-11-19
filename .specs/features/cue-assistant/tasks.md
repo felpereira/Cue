@@ -736,6 +736,33 @@ Proof: run unit | Passed Cue.Tests.Infrastructure.MarkdownPromptProviderTests.Em
 **C36** - Texto dentro de comentários HTML é ignorado (CUE-04, AC 7)
 Proof: run unit | Passed Cue.Tests.Infrastructure.MarkdownPromptProviderTests.IgnoresHtmlComments
 
+**C37** - A fala é melhorada antes de persistir: o texto salvo e o publicado são os do LLM, marcados como melhorados (CUE-01, AC 8)
+Proof: run unit | Passed Cue.Tests.Application.TranscriptionPipelineTests.PersistsAndPublishesTheImprovedTextMarkedAsImproved
+
+**C38** - O LLM recebe o prompt de melhoria e o texto cru da fala (CUE-01, AC 8)
+Proof: run unit | Passed Cue.Tests.Application.SegmentImproverTests.SendsTheRawTextWithTheImprovementPromptAndReturnsTheCorrectedText
+
+**C39** - Com o LLM fora do ar, a fala é salva com o texto original, marcada como não melhorada (CUE-01, AC 9)
+Proof: run unit | Passed Cue.Tests.Application.TranscriptionPipelineTests.KeepsTheOriginalTextMarkedNotImprovedWhenTheLlmFails
+
+**C40** - Um LLM que demora além do limite vale como não melhorada (CUE-01, AC 9)
+Proof: run unit | Passed Cue.Tests.Application.SegmentImproverTests.ReturnsNullWhenTheLlmTimesOut
+
+**C41** - Resposta vazia do LLM vale como não melhorada (CUE-01, AC 9)
+Proof: run unit | Passed Cue.Tests.Application.SegmentImproverTests.ReturnsNullWhenTheAnswerIsEmpty
+
+**C42** - Só segmentos melhorados vão ao LLM nas sugestões, e o cru nunca vai (CUE-02, AC 10)
+Proof: run unit | Passed Cue.Tests.Application.SuggestionCycleTests.SendsOnlyImprovedSegmentsToTheLlm
+
+**C43** - Com só segmentos não melhorados o ciclo de sugestões não roda (CUE-02, AC 10)
+Proof: run unit | Passed Cue.Tests.Application.SuggestionCycleTests.OnlyNotImprovedSegmentsSkipsTheCycle
+
+**C44** - A marca de melhorada vai ao SQLite e volta (CUE-01, AC 8)
+Proof: run unit | Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.RoundTripsTheImprovedFlag
+
+**C45** - Um banco criado antes ganha a coluna sem perder dados, e as falas antigas ficam como não melhoradas (CUE-01, AC 8)
+Proof: run unit | Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.AddsTheImprovedColumnToAnExistingDatabaseKeepingItsData
+
 ---
 
 ## Handoff

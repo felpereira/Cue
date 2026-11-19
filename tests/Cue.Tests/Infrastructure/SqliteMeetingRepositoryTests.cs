@@ -63,6 +63,55 @@ public sealed class SqliteMeetingRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task RoundTripsTheImprovedFlag()
+    {
+        using var repository = new SqliteMeetingRepository(ConnectionString);
+        var meeting = StartedMeeting();
+        await repository.SaveMeetingAsync(meeting, CancellationToken.None);
+
+        await repository.AppendSegmentAsync(
+            new TranscriptSegment(meeting.Id, AudioSource.Me, TimeSpan.FromSeconds(1), "Melhorada.", isImproved: true), CancellationToken.None);
+        await repository.AppendSegmentAsync(
+            new TranscriptSegment(meeting.Id, AudioSource.System, TimeSpan.FromSeconds(2), "crua"), CancellationToken.None);
+
+        var segments = await repository.ListSegmentsAsync(meeting.Id, CancellationToken.None);
+        Assert.True(segments[0].IsImproved);
+        Assert.False(segments[1].IsImproved);
+    }
+
+    [Fact]
+    public async Task AddsTheImprovedColumnToAnExistingDatabaseKeepingItsData()
+    {
+        var meetingId = Guid.NewGuid();
+        await using (var old = new SqliteConnection(ConnectionString))
+        {
+            old.Open();
+            using var create = old.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE meetings (id TEXT PRIMARY KEY, started_at TEXT NOT NULL, ended_at TEXT NULL,
+                  summary_md TEXT NULL, summary_path TEXT NULL, summary_is_fallback INTEGER NOT NULL DEFAULT 0);
+                CREATE TABLE segments (id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id TEXT NOT NULL REFERENCES meetings(id),
+                  source TEXT NOT NULL CHECK (source IN ('Me','System')), start_offset_ms INTEGER NOT NULL,
+                  text TEXT NOT NULL CHECK (length(text) > 0));
+                CREATE TABLE questions (id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id TEXT NOT NULL REFERENCES meetings(id),
+                  text TEXT NOT NULL, shown_at TEXT NOT NULL);
+                INSERT INTO meetings (id, started_at) VALUES ($id, '2026-11-19T10:00:00.0000000+00:00');
+                INSERT INTO segments (meeting_id, source, start_offset_ms, text) VALUES ($id, 'Me', 5000, 'fala antiga');
+                """;
+            create.Parameters.AddWithValue("$id", meetingId.ToString());
+            create.ExecuteNonQuery();
+        }
+
+        using var repository = new SqliteMeetingRepository(ConnectionString);
+        await repository.AppendSegmentAsync(
+            new TranscriptSegment(meetingId, AudioSource.System, TimeSpan.FromSeconds(9), "Nova.", isImproved: true), CancellationToken.None);
+
+        var segments = await repository.ListSegmentsAsync(meetingId, CancellationToken.None);
+        Assert.Equal(["fala antiga", "Nova."], segments.Select(s => s.Text));
+        Assert.Equal([false, true], segments.Select(s => s.IsImproved));
+    }
+
+    [Fact]
     public async Task EnforcesSourceCheck()
     {
         using var repository = new SqliteMeetingRepository(ConnectionString);

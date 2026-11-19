@@ -34,13 +34,14 @@ public sealed class SqliteMeetingRepository : IMeetingRepository, IDisposable
 
     public Task AppendSegmentAsync(TranscriptSegment segment, CancellationToken cancellationToken) =>
         ExecuteAsync(
-            "INSERT INTO segments (meeting_id, source, start_offset_ms, text) VALUES ($meeting, $source, $offset, $text);",
+            "INSERT INTO segments (meeting_id, source, start_offset_ms, text, improved) VALUES ($meeting, $source, $offset, $text, $improved);",
             command =>
             {
                 command.Parameters.AddWithValue("$meeting", segment.MeetingId.ToString());
                 command.Parameters.AddWithValue("$source", segment.Source.ToString());
                 command.Parameters.AddWithValue("$offset", (long)segment.StartOffset.TotalMilliseconds);
                 command.Parameters.AddWithValue("$text", segment.Text);
+                command.Parameters.AddWithValue("$improved", segment.IsImproved ? 1 : 0);
             },
             cancellationToken);
 
@@ -71,13 +72,14 @@ public sealed class SqliteMeetingRepository : IMeetingRepository, IDisposable
     {
         var segments = new List<TranscriptSegment>();
         await QueryAsync(
-            "SELECT source, start_offset_ms, text FROM segments WHERE meeting_id = $meeting ORDER BY start_offset_ms, id;",
+            "SELECT source, start_offset_ms, text, improved FROM segments WHERE meeting_id = $meeting ORDER BY start_offset_ms, id;",
             command => command.Parameters.AddWithValue("$meeting", meetingId.ToString()),
             reader => segments.Add(new TranscriptSegment(
                 meetingId,
                 Enum.Parse<AudioSource>(reader.GetString(0)),
                 TimeSpan.FromMilliseconds(reader.GetInt64(1)),
-                reader.GetString(2))),
+                reader.GetString(2),
+                reader.GetInt32(3) == 1)),
             cancellationToken);
         return segments;
     }

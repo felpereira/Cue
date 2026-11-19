@@ -34,8 +34,8 @@ public class SuggestionCycleTests
         public SuggestionCycle CreateCycle(ILlmClient llm, TimeSpan? timeout = null, SessionFeed? feed = null, IPromptProvider? prompts = null) =>
             new(llm, Repository, Notifier, new FakeClock(), Logger, timeout ?? TimeSpan.FromSeconds(30), feed, prompts);
 
-        public void AddSegment(string text, int offsetSeconds, AudioSource source = AudioSource.System) =>
-            Repository.Segments.Add(new TranscriptSegment(MeetingId, source, TimeSpan.FromSeconds(offsetSeconds), text));
+        public void AddSegment(string text, int offsetSeconds, AudioSource source = AudioSource.System, bool improved = true) =>
+            Repository.Segments.Add(new TranscriptSegment(MeetingId, source, TimeSpan.FromSeconds(offsetSeconds), text, improved));
     }
 
     private static string Json(params string[] questions) =>
@@ -60,6 +60,36 @@ public class SuggestionCycleTests
         Assert.Contains("Vamos revisar o orçamento", llm.Requests[0].User);
         Assert.Contains("Segundo trecho novo", llm.Requests[1].User);
         Assert.DoesNotContain("As verticalizadas subiram", llm.Requests[1].User);
+    }
+
+    [Fact]
+    public async Task SendsOnlyImprovedSegmentsToTheLlm()
+    {
+        var rig = new Rig();
+        rig.AddSegment("texto cru do whisper", 10, improved: false);
+        rig.AddSegment("Texto melhorado pela IA.", 20);
+        var llm = new FakeLlm((_, _) => Json("P?"));
+        var cycle = rig.CreateCycle(llm);
+
+        await cycle.RunAsync(MeetingId, CancellationToken.None);
+        await cycle.RunAsync(MeetingId, CancellationToken.None);
+
+        var request = Assert.Single(llm.Requests);
+        Assert.Contains("Texto melhorado pela IA.", request.User);
+        Assert.DoesNotContain("texto cru do whisper", request.User);
+    }
+
+    [Fact]
+    public async Task OnlyNotImprovedSegmentsSkipsTheCycle()
+    {
+        var rig = new Rig();
+        rig.AddSegment("texto cru", 10, improved: false);
+        var llm = new FakeLlm((_, _) => Json("P?"));
+
+        await rig.CreateCycle(llm).RunAsync(MeetingId, CancellationToken.None);
+
+        Assert.Empty(llm.Requests);
+        Assert.Empty(rig.Notifier.QuestionToasts);
     }
 
     [Fact]

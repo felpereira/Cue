@@ -16,6 +16,7 @@ public sealed class TranscriptionPipeline
     private readonly IMeetingRepository repository;
     private readonly ILogger<TranscriptionPipeline> logger;
     private readonly SessionFeed? feed;
+    private readonly SegmentImprover? improver;
     private readonly Dictionary<AudioSource, Channel<Utterance>> queues = new();
     private readonly List<Task> consumers = new();
 
@@ -24,8 +25,10 @@ public sealed class TranscriptionPipeline
         ITranscriber transcriber,
         IMeetingRepository repository,
         ILogger<TranscriptionPipeline> logger,
-        SessionFeed? feed = null)
+        SessionFeed? feed = null,
+        SegmentImprover? improver = null)
     {
+        this.improver = improver;
         this.meetingId = meetingId;
         this.transcriber = transcriber;
         this.repository = repository;
@@ -77,7 +80,9 @@ public sealed class TranscriptionPipeline
                     continue;
                 }
 
-                var segment = new TranscriptSegment(meetingId, source, utterance.StartOffset, text);
+                var improved = improver is null ? null : await improver.ImproveAsync(text, CancellationToken.None);
+                var segment = new TranscriptSegment(
+                    meetingId, source, utterance.StartOffset, improved ?? text, isImproved: improved is not null);
                 await repository.AppendSegmentAsync(segment, CancellationToken.None);
                 feed?.PublishSegment(segment);
             }

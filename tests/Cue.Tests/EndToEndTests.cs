@@ -50,7 +50,9 @@ public sealed class EndToEndTests : IDisposable
     {
         Directory.CreateDirectory(root);
         using var repository = new SqliteMeetingRepository($"Data Source={Path.Combine(root, "cue.db")}");
-        var llm = new FakeLlm((system, _) => system.Contains("jargão não explicado", StringComparison.Ordinal)
+        var llm = new FakeLlm((system, user) => system.StartsWith("Você corrige", StringComparison.Ordinal)
+            ? user + "."
+            : system.Contains("jargão não explicado", StringComparison.Ordinal)
             ? "{\"perguntas\":[\"O que são verticalizadas?\"]}"
             : "{\"contexto\":\"Reunião de planejamento\",\"decisoes\":\"- Adotar verticalizadas\",\"acoes\":\"- Ana revisa\"," +
               "\"duvidas_em_aberto\":\"- Prazo\",\"termos_explicados\":\"- verticalizadas: ...\"}");
@@ -64,7 +66,8 @@ public sealed class EndToEndTests : IDisposable
         var transcriber = new FakeTranscriber(call => call == 1 ? "bom dia pessoal" : "as verticalizadas subiram");
         var session = new MeetingSession(
             [me, system], transcriber, repository, summary, notifier, new FakeIndicator(), clock,
-            new ListLogger<MeetingSession>(), new ListLogger<TranscriptionPipeline>());
+            new ListLogger<MeetingSession>(), new ListLogger<TranscriptionPipeline>(),
+            improver: new SegmentImprover(llm, new ListLogger<SegmentImprover>()));
         var cycle = new SuggestionCycle(llm, repository, notifier, clock, new ListLogger<SuggestionCycle>());
 
         await session.StartAsync(CancellationToken.None);
@@ -77,6 +80,8 @@ public sealed class EndToEndTests : IDisposable
 
         var segments = await repository.ListSegmentsAsync(meetingId, CancellationToken.None);
         Assert.Equal(2, segments.Count);
+        Assert.All(segments, s => Assert.True(s.IsImproved));
+        Assert.Contains(segments, s => s.Text == "as verticalizadas subiram.");
         Assert.Contains(segments, s => s.Source == AudioSource.Me);
         Assert.Contains(segments, s => s.Source == AudioSource.System);
         Assert.Equal(["O que são verticalizadas?"], Assert.Single(notifier.QuestionToasts));

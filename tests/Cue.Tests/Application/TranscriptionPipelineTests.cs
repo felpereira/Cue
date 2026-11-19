@@ -73,6 +73,46 @@ public class TranscriptionPipelineTests
     }
 
     [Fact]
+    public async Task PersistsAndPublishesTheImprovedTextMarkedAsImproved()
+    {
+        var repository = new InMemoryRepository();
+        var feed = new SessionFeed();
+        var published = new List<TranscriptSegment>();
+        feed.SegmentAdded += published.Add;
+        var improver = new SegmentImprover(new FakeLlm((_, _) => "O conflito no Irã continua."), new ListLogger<SegmentImprover>());
+        var pipeline = new TranscriptionPipeline(
+            Guid.NewGuid(), new FakeTranscriber(_ => "o conflito no irais continua"), repository,
+            new ListLogger<TranscriptionPipeline>(), feed, improver);
+        pipeline.Start();
+
+        pipeline.Enqueue(AudioSource.System, Speech(4));
+        await pipeline.CompleteAsync();
+
+        var segment = Assert.Single(repository.Segments);
+        Assert.Equal("O conflito no Irã continua.", segment.Text);
+        Assert.True(segment.IsImproved);
+        Assert.Equal("O conflito no Irã continua.", Assert.Single(published).Text);
+    }
+
+    [Fact]
+    public async Task KeepsTheOriginalTextMarkedNotImprovedWhenTheLlmFails()
+    {
+        var repository = new InMemoryRepository();
+        var improver = new SegmentImprover(FakeLlm.Offline(), new ListLogger<SegmentImprover>());
+        var pipeline = new TranscriptionPipeline(
+            Guid.NewGuid(), new FakeTranscriber(_ => "o conflito no irais continua"), repository,
+            new ListLogger<TranscriptionPipeline>(), improver: improver);
+        pipeline.Start();
+
+        pipeline.Enqueue(AudioSource.System, Speech(4));
+        await pipeline.CompleteAsync();
+
+        var segment = Assert.Single(repository.Segments);
+        Assert.Equal("o conflito no irais continua", segment.Text);
+        Assert.False(segment.IsImproved);
+    }
+
+    [Fact]
     public async Task SkipsEmptyText()
     {
         var repository = new InMemoryRepository();

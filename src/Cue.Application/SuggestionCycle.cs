@@ -54,7 +54,8 @@ public sealed class SuggestionCycle
         }
 
         var segments = await repository.ListSegmentsAsync(meetingId, cancellationToken);
-        var fresh = segments.Where(s => !analyzed.Contains((s.Source, s.StartOffset))).ToList();
+        // Only segments the LLM improved are used; a raw Whisper text is never sent for suggestions.
+        var fresh = segments.Where(s => s.IsImproved && !analyzed.Contains((s.Source, s.StartOffset))).ToList();
         if (fresh.Count == 0)
         {
             return;

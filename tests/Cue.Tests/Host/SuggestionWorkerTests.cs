@@ -51,7 +51,7 @@ public class SuggestionWorkerTests
 
         await rig.Session.StartAsync(CancellationToken.None);
         rig.Repository.Segments.Add(
-            new TranscriptSegment(rig.Session.Current!.Id, AudioSource.System, TimeSpan.FromSeconds(3), "as verticalizadas"));
+            new TranscriptSegment(rig.Session.Current!.Id, AudioSource.System, TimeSpan.FromSeconds(3), "as verticalizadas", isImproved: true));
         await rig.Worker.RunOnceAsync(CancellationToken.None);
 
         Assert.Single(rig.Llm.Requests);
@@ -77,7 +77,7 @@ public class SuggestionWorkerTests
         var rig = new Rig();
         await rig.Session.StartAsync(CancellationToken.None);
         rig.Repository.Segments.Add(
-            new TranscriptSegment(rig.Session.Current!.Id, AudioSource.System, TimeSpan.FromSeconds(3), "primeiro"));
+            new TranscriptSegment(rig.Session.Current!.Id, AudioSource.System, TimeSpan.FromSeconds(3), "primeiro", isImproved: true));
         var start = rig.Clock.UtcNow;
 
         rig.Clock.UtcNow = start.AddMinutes(6);
@@ -89,7 +89,7 @@ public class SuggestionWorkerTests
         Assert.Single(rig.Llm.Requests);
 
         rig.Repository.Segments.Add(
-            new TranscriptSegment(rig.Session.Current.Id, AudioSource.System, TimeSpan.FromMinutes(8), "segundo"));
+            new TranscriptSegment(rig.Session.Current.Id, AudioSource.System, TimeSpan.FromMinutes(8), "segundo", isImproved: true));
         rig.Clock.UtcNow = start.AddMinutes(13);
         await rig.Worker.TickAsync(CancellationToken.None);
         Assert.Single(rig.Llm.Requests);
@@ -120,7 +120,7 @@ public class SuggestionWorkerTests
         var cycle = new SuggestionCycle(new HangingLlm(), repository, notifier, new FakeClock(), new ListLogger<SuggestionCycle>());
         var worker = new SuggestionWorker(session, cycle, SuggestionInterval.FromSeconds(420), new FakeClock(), new ListLogger<SuggestionWorker>());
         await session.StartAsync(CancellationToken.None);
-        repository.Segments.Add(new TranscriptSegment(session.Current!.Id, AudioSource.System, TimeSpan.FromSeconds(3), "texto"));
+        repository.Segments.Add(new TranscriptSegment(session.Current!.Id, AudioSource.System, TimeSpan.FromSeconds(3), "texto", isImproved: true));
         var running = worker.RunOnceAsync(CancellationToken.None);
 
         await session.StopAsync(CancellationToken.None);

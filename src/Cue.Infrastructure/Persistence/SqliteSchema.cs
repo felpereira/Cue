@@ -18,7 +18,8 @@ public static class SqliteSchema
           meeting_id  TEXT NOT NULL REFERENCES meetings(id),
           source      TEXT NOT NULL CHECK (source IN ('Me','System')),
           start_offset_ms INTEGER NOT NULL,
-          text        TEXT NOT NULL CHECK (length(text) > 0)
+          text        TEXT NOT NULL CHECK (length(text) > 0),
+          improved    INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS questions (
           id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -39,5 +40,21 @@ public static class SqliteSchema
         using var command = connection.CreateCommand();
         command.CommandText = Ddl;
         command.ExecuteNonQuery();
+        AddImprovedColumnIfMissing(connection);
+    }
+
+    /// <summary>Databases created before the text improvement lack the column; old rows read as not improved.</summary>
+    private static void AddImprovedColumnIfMissing(SqliteConnection connection)
+    {
+        using var check = connection.CreateCommand();
+        check.CommandText = "SELECT COUNT(*) FROM pragma_table_info('segments') WHERE name = 'improved';";
+        if ((long)check.ExecuteScalar()! > 0)
+        {
+            return;
+        }
+
+        using var alter = connection.CreateCommand();
+        alter.CommandText = "ALTER TABLE segments ADD COLUMN improved INTEGER NOT NULL DEFAULT 0;";
+        alter.ExecuteNonQuery();
     }
 }
