@@ -501,9 +501,9 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Linha de log gravada com nível e mensagem; pasta não gravável não lança
-- [ ] Testes `FileLoggerProviderTests`: 2 testes passam
-- [ ] `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo` verdes; "Concluído etapa (e)"
+- [x] Linha de log gravada com nível e mensagem; pasta não gravável não lança
+- [x] Testes `FileLoggerProviderTests`: 2 testes passam
+- [x] `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo` verdes; "Concluído etapa (e)"
 
 **Tests**: integration
 **Gate**: build
