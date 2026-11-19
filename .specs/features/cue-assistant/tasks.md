@@ -146,9 +146,9 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Texto vazio/branco lança `ArgumentException`; texto válido é aparado
-- [ ] Testes `TranscriptSegmentTests`: 2 testes passam
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] Texto vazio/branco lança `ArgumentException`; texto válido é aparado
+- [x] Testes `TranscriptSegmentTests`: 3 casos de teste passam
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
 **Gate**: quick
