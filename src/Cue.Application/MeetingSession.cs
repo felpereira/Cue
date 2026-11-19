@@ -169,23 +169,23 @@ public sealed class MeetingSession : IAsyncDisposable
             await pipeline.CompleteAsync();
         }
 
-        closing.End(clock.UtcNow);
-        await repository.SaveMeetingAsync(closing, cancellationToken);
-
-        var segments = await repository.ListSegmentsAsync(closing.Id, cancellationToken);
-        if (segments.Count == 0)
-        {
-            logger.LogInformation("Meeting {MeetingId} ended with sessão vazia; summary skipped.", closing.Id);
-            return;
-        }
-
         try
         {
+            closing.End(clock.UtcNow);
+            await repository.SaveMeetingAsync(closing, cancellationToken);
+
+            var segments = await repository.ListSegmentsAsync(closing.Id, cancellationToken);
+            if (segments.Count == 0)
+            {
+                logger.LogInformation("Meeting {MeetingId} ended with sessão vazia; summary skipped.", closing.Id);
+                return;
+            }
+
             await summaryGenerator.GenerateAsync(closing, cancellationToken);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            logger.LogError(exception, "Summary generation failed for meeting {MeetingId}.", closing.Id);
+            logger.LogError(exception, "Closing meeting {MeetingId} failed after the capture stopped.", closing.Id);
         }
     }
 

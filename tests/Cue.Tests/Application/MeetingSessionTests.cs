@@ -185,4 +185,35 @@ public class MeetingSessionTests
         Assert.True(rig.System.Stopped);
         Assert.Single(rig.Summary.Requests);
     }
+
+    [Fact]
+    public async Task StopSurvivesRepositoryFailureAfterCaptureEnds()
+    {
+        var rig = Rig.Create();
+        await rig.Session.StartAsync(CancellationToken.None);
+        Speak(rig.Me);
+        rig.Repository.ThrowOnListSegments = true;
+
+        var exception = await Record.ExceptionAsync(() => rig.Session.StopAsync(CancellationToken.None));
+
+        Assert.Null(exception);
+        Assert.False(rig.Session.IsActive);
+        Assert.Equal([true, false], rig.Indicator.States);
+        Assert.Contains(rig.Logger.Entries, e => e.Level == LogLevel.Error);
+    }
+
+    [Fact]
+    public async Task MidCaptureFailureOfOneSourceKeepsTheOtherCapturing()
+    {
+        var rig = Rig.Create();
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        rig.Me.Fail(new InvalidOperationException("microphone unplugged"));
+        Speak(rig.System);
+        await rig.Session.StopAsync(CancellationToken.None);
+
+        Assert.Equal(AudioSource.System, Assert.Single(rig.Repository.Segments).Source);
+        Assert.Contains(rig.Logger.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("failed during capture"));
+        Assert.Single(rig.Summary.Requests);
+    }
 }

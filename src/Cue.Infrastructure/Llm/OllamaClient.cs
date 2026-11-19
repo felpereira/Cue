@@ -14,12 +14,16 @@ public sealed class OllamaClient : ILlmClient, IDisposable
     {
         LoopbackGuard.EnsureLoopback(endpoint);
         this.model = model;
-        http = new HttpClient(handler ?? new SocketsHttpHandler(), disposeHandler: handler is null)
+        http = new HttpClient(handler ?? CreateDefaultHandler(), disposeHandler: handler is null)
         {
             BaseAddress = endpoint,
             Timeout = timeout ?? TimeSpan.FromMinutes(5),
         };
     }
+
+    /// <summary>No redirects and no system proxy: a loopback answer can never send traffic elsewhere.</summary>
+    public static SocketsHttpHandler CreateDefaultHandler() =>
+        new() { AllowAutoRedirect = false, UseProxy = false };
 
     public async Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken cancellationToken)
     {

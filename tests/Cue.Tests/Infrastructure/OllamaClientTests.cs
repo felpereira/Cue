@@ -98,4 +98,13 @@ public class OllamaClientTests
             new OllamaClient(new Uri("http://192.168.0.5:11434"), "m", handler, TimeSpan.FromSeconds(30)));
         Assert.Null(handler.LastRequest);
     }
+
+    [Fact]
+    public void DefaultHandlerFollowsNoRedirectsAndUsesNoProxy()
+    {
+        using var handler = OllamaClient.CreateDefaultHandler();
+
+        Assert.False(handler.AllowAutoRedirect);
+        Assert.False(handler.UseProxy);
+    }
 }

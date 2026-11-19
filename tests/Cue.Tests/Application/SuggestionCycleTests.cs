@@ -193,4 +193,16 @@ public class SuggestionCycleTests
         Assert.Empty(rig.Notifier.QuestionToasts);
         Assert.Contains(rig.Logger.Entries, e => e.Level >= LogLevel.Warning);
     }
+
+    [Fact]
+    public async Task PunctuationOnlyQuestionIsDropped()
+    {
+        var rig = new Rig();
+        rig.AddSegment("texto", 1);
+        var llm = new FakeLlm((_, _) => Json("???", "Quem decide?"));
+
+        await rig.CreateCycle(llm).RunAsync(MeetingId, CancellationToken.None);
+
+        Assert.Equal(["Quem decide?"], Assert.Single(rig.Notifier.QuestionToasts));
+    }
 }

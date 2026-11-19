@@ -66,7 +66,7 @@ services.AddSingleton<ISummaryGenerator>(provider => provider.GetRequiredService
 services.AddSingleton<SuggestionCycle>();
 services.AddSingleton(provider =>
 {
-    var interval = SuggestionInterval.FromMinutes(builder.Configuration.GetValue("Suggestions:IntervalMinutes", 7));
+    var interval = SuggestionInterval.FromMinutes(int.TryParse(builder.Configuration["Suggestions:IntervalMinutes"], out var minutes) ? minutes : 0);
     if (interval.WasCorrected)
     {
         provider.GetRequiredService<ILogger<SuggestionWorker>>()

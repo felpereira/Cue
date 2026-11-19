@@ -72,6 +72,22 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
 
     private void RunUi()
     {
+        try
+        {
+            BuildUi();
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "The tray UI could not start; the process keeps running without it.");
+            uiReady.Set();
+            return;
+        }
+
+        System.Windows.Forms.Application.Run();
+    }
+
+    private void BuildUi()
+    {
         idleIcon = CreateIcon(Color.Gray);
         activeIcon = CreateIcon(Color.Red);
         marshal = new Control();
@@ -85,7 +101,6 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
 
         trayIcon = new NotifyIcon { Icon = idleIcon, Text = "Cue: parado", ContextMenuStrip = menu, Visible = true };
         uiReady.Set();
-        System.Windows.Forms.Application.Run();
     }
 
     private void RunOnUi(Action action)
@@ -116,8 +131,14 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
 
     private async Task ExitAsync()
     {
-        await Session.StopAsync(CancellationToken.None);
-        lifetime.StopApplication();
+        try
+        {
+            await Session.StopAsync(CancellationToken.None);
+        }
+        finally
+        {
+            lifetime.StopApplication();
+        }
     }
 
     private static Icon CreateIcon(Color color)

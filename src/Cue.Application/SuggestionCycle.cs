@@ -145,7 +145,8 @@ public sealed class SuggestionCycle
                 break;
             }
 
-            if (shown.Add(QuestionNormalizer.Normalize(question)))
+            var key = QuestionNormalizer.Normalize(question);
+            if (key.Length > 0 && shown.Add(key))
             {
                 accepted.Add(question);
             }
