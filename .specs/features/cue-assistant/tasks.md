@@ -364,9 +364,9 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Com `IWaveIn` fake, os dados saem em 16 kHz mono; exceção em `RecordingStopped` dispara `Failed` sem lançar
-- [ ] Testes `NAudioCaptureSourceTests`: 2 testes passam
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] Com `IWaveIn` fake, os dados saem em 16 kHz mono; exceção em `RecordingStopped` dispara `Failed` sem lançar
+- [x] Testes `NAudioCaptureSourceTests`: 3 testes passam
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
 **Gate**: quick
