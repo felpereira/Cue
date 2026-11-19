@@ -142,11 +142,11 @@ T5 → T6 → T7
 
 **Done when**:
 
-- [ ] Cada pergunta aceita é publicada, na ordem do toast, depois de persistida
-- [ ] Pergunta duplicada (ignorando caixa e pontuação) não é publicada
-- [ ] Sem feed (`null`), o comportamento anterior é idêntico
-- [ ] 2 testes novos passam e os testes de ciclo existentes continuam passando
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] Cada pergunta aceita é publicada, na ordem do toast, depois de persistida
+- [x] Pergunta duplicada (ignorando caixa e pontuação) não é publicada
+- [x] Sem feed (`null`), o comportamento anterior é idêntico
+- [x] 2 testes novos passam e os testes de ciclo existentes continuam passando
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
 **Gate**: quick

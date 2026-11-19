@@ -25,6 +25,7 @@ public sealed class SuggestionCycle
     private readonly IClock clock;
     private readonly ILogger<SuggestionCycle> logger;
     private readonly TimeSpan timeout;
+    private readonly SessionFeed? feed;
 
     private readonly HashSet<(AudioSource, TimeSpan)> analyzed = new();
     private readonly HashSet<string> shown = new();
@@ -36,8 +37,10 @@ public sealed class SuggestionCycle
         INotifier notifier,
         IClock clock,
         ILogger<SuggestionCycle> logger,
-        TimeSpan? timeout = null)
+        TimeSpan? timeout = null,
+        SessionFeed? feed = null)
     {
+        this.feed = feed;
         this.llm = llm;
         this.repository = repository;
         this.notifier = notifier;
@@ -159,7 +162,9 @@ public sealed class SuggestionCycle
 
         foreach (var question in accepted)
         {
-            await repository.AppendQuestionAsync(new SuggestedQuestion(meetingId, question, clock.UtcNow), cancellationToken);
+            var suggested = new SuggestedQuestion(meetingId, question, clock.UtcNow);
+            await repository.AppendQuestionAsync(suggested, cancellationToken);
+            feed?.PublishQuestion(suggested);
         }
 
         notifier.NotifyQuestions(accepted);

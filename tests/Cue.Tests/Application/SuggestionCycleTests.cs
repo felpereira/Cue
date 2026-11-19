@@ -31,8 +31,8 @@ public class SuggestionCycleTests
             Notifier = new FakeNotifier(Log);
         }
 
-        public SuggestionCycle CreateCycle(ILlmClient llm, TimeSpan? timeout = null) =>
-            new(llm, Repository, Notifier, new FakeClock(), Logger, timeout ?? TimeSpan.FromSeconds(30));
+        public SuggestionCycle CreateCycle(ILlmClient llm, TimeSpan? timeout = null, SessionFeed? feed = null) =>
+            new(llm, Repository, Notifier, new FakeClock(), Logger, timeout ?? TimeSpan.FromSeconds(30), feed);
 
         public void AddSegment(string text, int offsetSeconds, AudioSource source = AudioSource.System) =>
             Repository.Segments.Add(new TranscriptSegment(MeetingId, source, TimeSpan.FromSeconds(offsetSeconds), text));
@@ -118,6 +118,39 @@ public class SuggestionCycleTests
         await rig.CreateCycle(llm).RunAsync(MeetingId, CancellationToken.None);
 
         Assert.Equal(["persist:Um?", "persist:Dois?", "toast"], rig.Log.Entries);
+    }
+
+    [Fact]
+    public async Task PublishesQuestionsAfterPersisting()
+    {
+        var rig = new Rig();
+        rig.AddSegment("texto", 1);
+        var feed = new SessionFeed();
+        var published = new List<(string Text, bool AlreadyPersisted)>();
+        feed.QuestionAdded += question => published.Add((question.Text, rig.Repository.Questions.Contains(question)));
+        var llm = new FakeLlm((_, _) => Json("Um?", "Dois?"));
+
+        await rig.CreateCycle(llm, feed: feed).RunAsync(MeetingId, CancellationToken.None);
+
+        Assert.Equal([("Um?", true), ("Dois?", true)], published);
+    }
+
+    [Fact]
+    public async Task DuplicateQuestionIsNotPublished()
+    {
+        var rig = new Rig();
+        rig.AddSegment("texto", 1);
+        var feed = new SessionFeed();
+        var published = new List<string>();
+        feed.QuestionAdded += question => published.Add(question.Text);
+        var responses = new Queue<string>([Json("O que são verticalizadas?"), Json("  o QUE são verticalizadas!!", "Quem decide?")]);
+        var cycle = rig.CreateCycle(new FakeLlm((_, _) => responses.Dequeue()), feed: feed);
+
+        await cycle.RunAsync(MeetingId, CancellationToken.None);
+        rig.AddSegment("mais texto", 500);
+        await cycle.RunAsync(MeetingId, CancellationToken.None);
+
+        Assert.Equal(["O que são verticalizadas?", "Quem decide?"], published);
     }
 
     [Fact]
