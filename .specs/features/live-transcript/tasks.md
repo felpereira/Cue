@@ -190,11 +190,11 @@ T5 → T6 → T7
 
 **Done when**:
 
-- [ ] A janela só desenha o que o `LiveTranscriptView` entrega; nenhuma regra de ordem ou duplicidade fica no formulário
-- [ ] O evento ao vivo nunca bloqueia quem publicou (`BeginInvoke`) e checa `IsDisposed` antes de tocar nos controles
-- [ ] Falha ao ler o snapshot vai ao log e a janela mostra "Não foi possível carregar o histórico", seguindo ao vivo
-- [ ] `dotnet build Cue.sln --nologo` passa sem warnings de nullable
-- [ ] Gate check passes: `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo`
+- [x] A janela só desenha o que o `LiveTranscriptView` entrega; nenhuma regra de ordem ou duplicidade fica no formulário
+- [x] O evento ao vivo nunca bloqueia quem publicou (`BeginInvoke`) e checa `IsDisposed` antes de tocar nos controles
+- [x] Falha ao ler o snapshot vai ao log e a janela mostra "Não foi possível carregar o histórico", seguindo ao vivo
+- [x] `dotnet build Cue.sln --nologo` passa sem warnings de nullable
+- [x] Gate check passes: `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo`
 
 **Tests**: none
 **Gate**: build
