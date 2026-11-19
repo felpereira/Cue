@@ -165,13 +165,13 @@ T5 → T6 → T7
 
 **Done when**:
 
-- [ ] Ao iniciar, `Capturing` com as origens que subiram e o `MeetingStartedAt` da reunião
-- [ ] Ao parar, `Stopped`
-- [ ] Sem modelo Whisper, `ModelMissing` e nenhuma captura iniciada
-- [ ] Falha durante a captura ou ao iniciar uma fonte põe só aquela origem em `FailedSources` e mantém a outra em `ActiveSources`
-- [ ] A mensagem de log "failed during capture" continua igual
-- [ ] 5 testes novos passam e os testes de sessão existentes continuam passando
-- [ ] Gate check passes: `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo`
+- [x] Ao iniciar, `Capturing` com as origens que subiram e o `MeetingStartedAt` da reunião
+- [x] Ao parar, `Stopped`
+- [x] Sem modelo Whisper, `ModelMissing` e nenhuma captura iniciada
+- [x] Falha durante a captura ou ao iniciar uma fonte põe só aquela origem em `FailedSources` e mantém a outra em `ActiveSources`
+- [x] A mensagem de log "failed during capture" continua igual
+- [x] 6 testes novos passam e os testes de sessão existentes continuam passando
+- [x] Gate check passes: `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo`
 
 **Tests**: unit
 **Gate**: full

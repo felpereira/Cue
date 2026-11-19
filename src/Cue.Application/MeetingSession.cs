@@ -24,6 +24,10 @@ public sealed class MeetingSession : IAsyncDisposable
     private readonly ILogger<TranscriptionPipeline> pipelineLogger;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<RunningSource> running = new();
+    private readonly SessionFeed? feed;
+    private readonly object statusLock = new();
+    private readonly HashSet<AudioSource> activeSources = new();
+    private readonly HashSet<AudioSource> failedSources = new();
 
     private Meeting? meeting;
     private CancellationTokenSource? sessionCancellation;
@@ -38,8 +42,10 @@ public sealed class MeetingSession : IAsyncDisposable
         ICaptureIndicator indicator,
         IClock clock,
         ILogger<MeetingSession> logger,
-        ILogger<TranscriptionPipeline> pipelineLogger)
+        ILogger<TranscriptionPipeline> pipelineLogger,
+        SessionFeed? feed = null)
     {
+        this.feed = feed;
         this.sources = sources;
         this.transcriber = transcriber;
         this.repository = repository;
@@ -73,6 +79,7 @@ public sealed class MeetingSession : IAsyncDisposable
             {
                 logger.LogError("Transcription model is missing; capture not started.");
                 notifier.Notify("Cue", "Modelo de transcrição ausente");
+                feed?.PublishStatus(CaptureStatus.ModelMissing);
                 return;
             }
 
@@ -114,8 +121,14 @@ public sealed class MeetingSession : IAsyncDisposable
         newMeeting.Start(clock.UtcNow);
         await repository.SaveMeetingAsync(newMeeting, cancellationToken);
 
-        var newPipeline = new TranscriptionPipeline(newMeeting.Id, transcriber, repository, pipelineLogger);
+        var newPipeline = new TranscriptionPipeline(newMeeting.Id, transcriber, repository, pipelineLogger, feed);
         newPipeline.Start();
+
+        lock (statusLock)
+        {
+            activeSources.Clear();
+            failedSources.Clear();
+        }
 
         foreach (var source in sources)
         {
@@ -128,6 +141,7 @@ public sealed class MeetingSession : IAsyncDisposable
             await newPipeline.CompleteAsync();
             newMeeting.End(clock.UtcNow);
             await repository.SaveMeetingAsync(newMeeting, cancellationToken);
+            feed?.PublishStatus(CaptureStatus.Stopped);
             return;
         }
 
@@ -135,40 +149,77 @@ public sealed class MeetingSession : IAsyncDisposable
         pipeline = newPipeline;
         sessionCancellation = new CancellationTokenSource();
         indicator.SetActive(true);
+        PublishCapturing(newMeeting.StartedAt, null);
     }
 
     private void TryStartSource(IAudioCaptureSource source, TranscriptionPipeline target, DateTimeOffset startedAt)
     {
         var segmenter = new UtteranceSegmenter();
-        var handlers = new RunningSource(source, segmenter, target, clock, startedAt);
+        Action<Exception> failureHandler = exception => OnSourceFailed(source.Source, exception);
+        var handlers = new RunningSource(source, segmenter, target, clock, startedAt, failureHandler);
         try
         {
             source.PcmAvailable += handlers.OnPcm;
-            source.Failed += OnSourceFailed;
+            source.Failed += failureHandler;
             source.Start();
             running.Add(handlers);
+            lock (statusLock)
+            {
+                activeSources.Add(source.Source);
+            }
         }
         catch (Exception exception)
         {
             source.PcmAvailable -= handlers.OnPcm;
-            source.Failed -= OnSourceFailed;
+            source.Failed -= failureHandler;
             logger.LogError(exception, "Audio source {Source} failed to start.", source.Source);
+            lock (statusLock)
+            {
+                failedSources.Add(source.Source);
+            }
         }
     }
 
-    private void OnSourceFailed(Exception exception) =>
-        logger.LogError(exception, "Audio source failed during capture.");
+    private void OnSourceFailed(AudioSource source, Exception exception)
+    {
+        logger.LogError(exception, "Audio source {Source} failed during capture.", source);
+        lock (statusLock)
+        {
+            activeSources.Remove(source);
+            failedSources.Add(source);
+        }
+
+        if (IsActive)
+        {
+            PublishCapturing(meeting?.StartedAt, feed?.Status.Warning);
+        }
+    }
+
+    private void PublishCapturing(DateTimeOffset? startedAt, string? warning)
+    {
+        if (feed is null)
+        {
+            return;
+        }
+
+        lock (statusLock)
+        {
+            feed.PublishStatus(new CaptureStatus(
+                CaptureState.Capturing, activeSources.ToHashSet(), failedSources.ToHashSet(), warning, startedAt));
+        }
+    }
 
     private async Task CloseSessionAsync(Meeting closing, CancellationToken cancellationToken)
     {
         sessionCancellation?.Cancel();
         foreach (var item in running)
         {
-            item.Stop(OnSourceFailed, logger);
+            item.Stop(logger);
         }
 
         running.Clear();
         indicator.SetActive(false);
+        feed?.PublishStatus(CaptureStatus.Stopped);
 
         if (pipeline is not null)
         {
@@ -203,19 +254,22 @@ public sealed class MeetingSession : IAsyncDisposable
 
         private readonly IClock clock;
         private readonly DateTimeOffset startedAt;
+        private readonly Action<Exception> failureHandler;
 
         public RunningSource(
             IAudioCaptureSource source,
             UtteranceSegmenter segmenter,
             TranscriptionPipeline target,
             IClock clock,
-            DateTimeOffset startedAt)
+            DateTimeOffset startedAt,
+            Action<Exception> failureHandler)
         {
             this.source = source;
             this.segmenter = segmenter;
             this.target = target;
             this.clock = clock;
             this.startedAt = startedAt;
+            this.failureHandler = failureHandler;
         }
 
         public void OnPcm(ReadOnlyMemory<short> pcm)
@@ -226,7 +280,7 @@ public sealed class MeetingSession : IAsyncDisposable
             }
         }
 
-        public void Stop(Action<Exception> failureHandler, ILogger logger)
+        public void Stop(ILogger logger)
         {
             try
             {

@@ -26,12 +26,15 @@ public class MeetingSessionTests
         public FakeIndicator Indicator { get; } = new();
         public FakeSummaryGenerator Summary { get; } = new();
         public ListLogger<MeetingSession> Logger { get; } = new();
+        public SessionFeed Feed { get; } = new();
+        public List<CaptureStatus> Statuses { get; } = new();
         public MeetingSession Session { get; private set; } = null!;
 
         public static Rig Create(bool transcriberAvailable = true, Action<Rig>? configure = null)
         {
             var rig = new Rig();
             configure?.Invoke(rig);
+            rig.Feed.StatusChanged += rig.Statuses.Add;
             rig.Session = new MeetingSession(
                 [rig.Me, rig.System],
                 new FakeTranscriber(_ => "fala", transcriberAvailable),
@@ -41,7 +44,8 @@ public class MeetingSessionTests
                 rig.Indicator,
                 new FakeClock(),
                 rig.Logger,
-                new ListLogger<TranscriptionPipeline>());
+                new ListLogger<TranscriptionPipeline>(),
+                rig.Feed);
             return rig;
         }
     }
@@ -215,5 +219,82 @@ public class MeetingSessionTests
         Assert.Equal(AudioSource.System, Assert.Single(rig.Repository.Segments).Source);
         Assert.Contains(rig.Logger.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("failed during capture"));
         Assert.Single(rig.Summary.Requests);
+    }
+
+    [Fact]
+    public async Task PublishesCapturingWithActiveSourcesOnStart()
+    {
+        var rig = Rig.Create();
+
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        var status = Assert.Single(rig.Statuses);
+        Assert.Equal(CaptureState.Capturing, status.State);
+        Assert.Equal([AudioSource.Me, AudioSource.System], status.ActiveSources.OrderBy(s => s));
+        Assert.Empty(status.FailedSources);
+        Assert.Equal(rig.Repository.Meetings[0].StartedAt, status.MeetingStartedAt);
+    }
+
+    [Fact]
+    public async Task PublishesStoppedOnStop()
+    {
+        var rig = Rig.Create();
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        await rig.Session.StopAsync(CancellationToken.None);
+
+        Assert.Equal(CaptureState.Stopped, rig.Statuses[^1].State);
+        Assert.Equal(CaptureState.Stopped, rig.Feed.Status.State);
+    }
+
+    [Fact]
+    public async Task PublishesModelMissing()
+    {
+        var rig = Rig.Create(transcriberAvailable: false);
+
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        Assert.Equal(CaptureState.ModelMissing, Assert.Single(rig.Statuses).State);
+        Assert.False(rig.Me.Started);
+    }
+
+    [Fact]
+    public async Task PublishesFailedSourceWithItsOrigin()
+    {
+        var rig = Rig.Create();
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        rig.Me.Fail(new InvalidOperationException("microphone unplugged"));
+
+        var status = rig.Statuses[^1];
+        Assert.Equal(CaptureState.Capturing, status.State);
+        Assert.Equal([AudioSource.System], status.ActiveSources);
+        Assert.Equal([AudioSource.Me], status.FailedSources);
+    }
+
+    [Fact]
+    public async Task SourceFailingToStartIsReportedAsFailed()
+    {
+        var rig = Rig.Create(configure: r => r.Me.ThrowOnStart = true);
+
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        var status = Assert.Single(rig.Statuses);
+        Assert.Equal([AudioSource.System], status.ActiveSources);
+        Assert.Equal([AudioSource.Me], status.FailedSources);
+    }
+
+    [Fact]
+    public async Task AllSourcesFailingToStartPublishesStopped()
+    {
+        var rig = Rig.Create(configure: r =>
+        {
+            r.Me.ThrowOnStart = true;
+            r.System.ThrowOnStart = true;
+        });
+
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        Assert.Equal(CaptureState.Stopped, Assert.Single(rig.Statuses).State);
     }
 }
