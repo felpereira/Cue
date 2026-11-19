@@ -422,9 +422,9 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Três hosts loopback aceitos; `192.168.0.5`, `example.com` e `0.0.0.0` lançam `ArgumentException`
-- [ ] Testes `LoopbackGuardTests`: 2 testes passam
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] Três hosts loopback aceitos; `192.168.0.5`, `example.com` e `0.0.0.0` lançam `ArgumentException`
+- [x] Testes `LoopbackGuardTests`: 7 casos de teste passam
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
 **Gate**: quick
