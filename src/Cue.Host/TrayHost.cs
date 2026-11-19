@@ -23,6 +23,7 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
     private ToolStripMenuItem? stopItem;
     private Icon? idleIcon;
     private Icon? activeIcon;
+    private LiveTranscriptForm? liveForm;
 
     public TrayHost(IServiceProvider services, IHostApplicationLifetime lifetime, ILogger<TrayHost> logger)
     {
@@ -55,6 +56,7 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
 
         RunOnUi(() =>
         {
+            liveForm?.Dispose();
             trayIcon!.Visible = false;
             trayIcon.Dispose();
             System.Windows.Forms.Application.ExitThread();
@@ -95,9 +97,10 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
 
         startItem = new ToolStripMenuItem("Iniciar captura", null, (_, _) => Fire(StartCaptureAsync));
         stopItem = new ToolStripMenuItem("Parar captura", null, (_, _) => Fire(StopCaptureAsync)) { Enabled = false };
+        var liveItem = new ToolStripMenuItem("Ver transcrição ao vivo", null, (_, _) => ShowLiveTranscript());
         var exitItem = new ToolStripMenuItem("Sair", null, (_, _) => Fire(ExitAsync));
         var menu = new ContextMenuStrip();
-        menu.Items.AddRange([startItem, stopItem, exitItem]);
+        menu.Items.AddRange([startItem, stopItem, liveItem, exitItem]);
 
         trayIcon = new NotifyIcon { Icon = idleIcon, Text = "Cue: parado", ContextMenuStrip = menu, Visible = true };
         uiReady.Set();
@@ -122,6 +125,35 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
         catch (Exception exception)
         {
             logger.LogError(exception, "Tray command failed.");
+        }
+    }
+
+    private void ShowLiveTranscript()
+    {
+        try
+        {
+            if (liveForm is { IsDisposed: false })
+            {
+                if (liveForm.WindowState == FormWindowState.Minimized)
+                {
+                    liveForm.WindowState = FormWindowState.Normal;
+                }
+
+                liveForm.Show();
+                liveForm.Activate();
+                return;
+            }
+
+            liveForm = new LiveTranscriptForm(
+                services.GetRequiredService<SessionFeed>(),
+                Session,
+                services.GetRequiredService<IMeetingRepository>(),
+                services.GetRequiredService<ILogger<LiveTranscriptForm>>());
+            liveForm.Show();
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "The live transcript window could not open.");
         }
     }
 

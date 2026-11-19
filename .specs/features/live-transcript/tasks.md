@@ -213,12 +213,12 @@ T5 → T6 → T7
 
 **Done when**:
 
-- [ ] O menu mostra os itens na ordem: Iniciar captura, Parar captura, Ver transcrição ao vivo, Sair
-- [ ] Clicar com a janela aberta traz a mesma janela para frente, sem abrir uma segunda
-- [ ] Falha ao abrir a janela vai ao log, sem derrubar o processo
-- [ ] Fechar a janela não afeta captura nem processo
-- [ ] `dotnet build Cue.sln --nologo` passa sem warnings de nullable
-- [ ] Gate check passes: `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo`
+- [x] O menu mostra os itens na ordem: Iniciar captura, Parar captura, Ver transcrição ao vivo, Sair
+- [x] Clicar com a janela aberta traz a mesma janela para frente, sem abrir uma segunda
+- [x] Falha ao abrir a janela vai ao log, sem derrubar o processo
+- [x] Fechar a janela não afeta captura nem processo
+- [x] `dotnet build Cue.sln --nologo` passa sem warnings de nullable
+- [x] Gate check passes: `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo`
 
 **Tests**: none
 **Gate**: build

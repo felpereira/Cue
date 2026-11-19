@@ -77,6 +77,7 @@ services.AddSingleton(provider =>
 });
 services.AddSingleton<IReadOnlyList<IAudioCaptureSource>>(
     _ => [CaptureSources.CreateMicrophone(), CaptureSources.CreateLoopback()]);
+services.AddSingleton<SessionFeed>();
 services.AddSingleton<MeetingSession>();
 services.AddHostedService<SuggestionWorker>();
 
