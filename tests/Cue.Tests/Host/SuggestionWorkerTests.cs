@@ -1,4 +1,5 @@
 using Cue.Application;
+using Cue.Application.Ports;
 using Cue.Domain;
 using Cue.Host;
 using Cue.Tests.Application;
@@ -96,5 +97,36 @@ public class SuggestionWorkerTests
         rig.Clock.UtcNow = start.AddMinutes(14);
         await rig.Worker.TickAsync(CancellationToken.None);
         Assert.Equal(2, rig.Llm.Requests.Count);
+    }
+
+    private sealed class HangingLlm : ILlmClient
+    {
+        public async Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return string.Empty;
+        }
+    }
+
+    [Fact]
+    public async Task StoppingTheSessionCancelsACycleInFlight()
+    {
+        var repository = new InMemoryRepository();
+        var notifier = new FakeNotifier();
+        var session = new MeetingSession(
+            [new FakeCaptureSource(AudioSource.Me), new FakeCaptureSource(AudioSource.System)],
+            new FakeTranscriber(_ => "fala"), repository, new NoSummary(), notifier, new FakeIndicator(),
+            new FakeClock(), new ListLogger<MeetingSession>(), new ListLogger<TranscriptionPipeline>());
+        var cycle = new SuggestionCycle(new HangingLlm(), repository, notifier, new FakeClock(), new ListLogger<SuggestionCycle>());
+        var worker = new SuggestionWorker(session, cycle, SuggestionInterval.FromMinutes(7), new FakeClock(), new ListLogger<SuggestionWorker>());
+        await session.StartAsync(CancellationToken.None);
+        repository.Segments.Add(new TranscriptSegment(session.Current!.Id, AudioSource.System, TimeSpan.FromSeconds(3), "texto"));
+        var running = worker.RunOnceAsync(CancellationToken.None);
+
+        await session.StopAsync(CancellationToken.None);
+        await running.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Empty(notifier.QuestionToasts);
+        Assert.Empty(repository.Questions);
     }
 }

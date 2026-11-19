@@ -1,6 +1,6 @@
 # cue-assistant proofs
 
-**HEAD**: bc972df
+**HEAD**: 3f7843a
 **Tree**: clean
 **Shell**: C:/Program Files/Git\bin\bash.exe
 **Result**: 32 pass, 0 fail
@@ -45,19 +45,19 @@
 `Run unit` - exit 0
 
 ```
-  Passed Cue.Tests.Application.SuggestionCycleTests.AllDuplicatesProduceNoToast [< 1 ms]
-  Passed Cue.Tests.Infrastructure.OllamaClientTests.TimeoutThrowsLlmUnavailable [62 ms]
-[xUnit.net 00:00:00.54]   Finished:    Cue.Tests
-  Passed Cue.Tests.Infrastructure.OllamaClientTests.ErrorStatusThrowsLlmUnavailable [1 ms]
+  Passed Cue.Tests.Infrastructure.OllamaClientTests.TimeoutThrowsLlmUnavailable [55 ms]
+  Passed Cue.Tests.Infrastructure.OllamaClientTests.DefaultHandlerFollowsNoRedirectsAndUsesNoProxy [1 ms]
+  Passed Cue.Tests.Infrastructure.OllamaClientTests.ErrorStatusThrowsLlmUnavailable [< 1 ms]
   Passed Cue.Tests.Infrastructure.OllamaClientTests.RemoteEndpointThrowsOnConstruction [< 1 ms]
-  Passed Cue.Tests.Infrastructure.OllamaClientTests.PostsToChatEndpoint [4 ms]
-  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.RoundTripsMeetingSegmentsQuestions [169 ms]
-  Passed Cue.Tests.EndToEndTests.FullCycleProducesSegmentsQuestionsAndSummary [223 ms]
-  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.ReopeningKeepsExistingDataAndSchema [57 ms]
-  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.EnforcesSourceCheck [48 ms]
+  Passed Cue.Tests.Infrastructure.OllamaClientTests.PostsToChatEndpoint [3 ms]
+  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.RoundTripsMeetingSegmentsQuestions [227 ms]
+[xUnit.net 00:00:00.55]   Finished:    Cue.Tests
+  Passed Cue.Tests.EndToEndTests.FullCycleProducesSegmentsQuestionsAndSummary [197 ms]
+  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.ReopeningKeepsExistingDataAndSchema [58 ms]
+  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.EnforcesSourceCheck [54 ms]
 
 Test Run Successful.
-Total tests: 83
-     Passed: 83
- Total time: 0,9719 Seconds
+Total tests: 89
+     Passed: 89
+ Total time: 0,9641 Seconds
 ```

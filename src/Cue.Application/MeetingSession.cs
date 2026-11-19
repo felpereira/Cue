@@ -26,6 +26,7 @@ public sealed class MeetingSession : IAsyncDisposable
     private readonly List<RunningSource> running = new();
 
     private Meeting? meeting;
+    private CancellationTokenSource? sessionCancellation;
     private TranscriptionPipeline? pipeline;
 
     public MeetingSession(
@@ -53,6 +54,9 @@ public sealed class MeetingSession : IAsyncDisposable
     public bool IsActive => meeting is { Status: MeetingStatus.Active };
 
     public Meeting? Current => meeting;
+
+    /// <summary>Cancelled as soon as the session starts closing, so background work can stop before the summary reads the data.</summary>
+    public CancellationToken SessionToken => sessionCancellation?.Token ?? CancellationToken.None;
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -129,6 +133,7 @@ public sealed class MeetingSession : IAsyncDisposable
 
         meeting = newMeeting;
         pipeline = newPipeline;
+        sessionCancellation = new CancellationTokenSource();
         indicator.SetActive(true);
     }
 
@@ -156,6 +161,7 @@ public sealed class MeetingSession : IAsyncDisposable
 
     private async Task CloseSessionAsync(Meeting closing, CancellationToken cancellationToken)
     {
+        sessionCancellation?.Cancel();
         foreach (var item in running)
         {
             item.Stop(OnSourceFailed, logger);

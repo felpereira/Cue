@@ -61,9 +61,14 @@ public sealed class SuggestionWorker : BackgroundService
             return;
         }
 
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, session.SessionToken);
         try
         {
-            await cycle.RunAsync(meeting.Id, cancellationToken);
+            await cycle.RunAsync(meeting.Id, linked.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogInformation("Suggestion cycle cancelled because the session is closing.");
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
