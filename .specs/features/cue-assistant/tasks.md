@@ -482,9 +482,9 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Em pasta temporária, cria o arquivo com o nome do instante e o conteúdo exato
-- [ ] Testes `MarkdownFileWriterTests`: 1 teste passa
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] Em pasta temporária, cria o arquivo com o nome do instante e o conteúdo exato
+- [x] Testes `MarkdownFileWriterTests`: 2 testes passam
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: integration
 **Gate**: quick
