@@ -20,6 +20,7 @@ public sealed class InMemoryRepository : IMeetingRepository
     public List<SuggestedQuestion> Questions { get; } = new();
     public List<(Guid MeetingId, MeetingSummary Summary, string? FilePath)> Summaries { get; } = new();
     public bool ThrowOnSaveSummary { get; set; }
+    public bool ThrowOnListSegments { get; set; }
 
     public Task SaveMeetingAsync(Meeting meeting, CancellationToken cancellationToken)
     {
@@ -57,6 +58,11 @@ public sealed class InMemoryRepository : IMeetingRepository
 
     public Task<IReadOnlyList<TranscriptSegment>> ListSegmentsAsync(Guid meetingId, CancellationToken cancellationToken)
     {
+        if (ThrowOnListSegments)
+        {
+            throw new InvalidOperationException("sqlite down");
+        }
+
         lock (Segments)
         {
             return Task.FromResult<IReadOnlyList<TranscriptSegment>>(

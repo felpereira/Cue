@@ -558,9 +558,9 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Sem sessão ativa não executa ciclo; exceção do ciclo é logada e o loop continua
-- [ ] Testes `SuggestionWorkerTests` (timer injetável): 2 testes passam
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] Sem sessão ativa não executa ciclo; exceção do ciclo é logada e o loop continua
+- [x] Testes `SuggestionWorkerTests` (via `RunOnceAsync`, sem timer): 2 testes passam
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
 **Gate**: quick
