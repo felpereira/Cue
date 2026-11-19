@@ -126,10 +126,10 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] `Meeting.Start` marca ativa e grava `StartedAt`; `End` marca encerrada e grava `EndedAt`
-- [ ] `Start` numa reunião já ativa lança `InvalidOperationException`
-- [ ] Testes `MeetingTests`: 3 testes passam
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] `Meeting.Start` marca ativa e grava `StartedAt`; `End` marca encerrada e grava `EndedAt`
+- [x] `Start` numa reunião já ativa lança `InvalidOperationException`
+- [x] Testes `MeetingTests`: 4 testes passam
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
 **Gate**: quick
