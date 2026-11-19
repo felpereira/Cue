@@ -1,0 +1,32 @@
+using Cue.Application.Ports;
+
+namespace Cue.Application;
+
+/// <summary>The built-in prompts, used when no editable file supplies one.</summary>
+public static class PromptDefaults
+{
+    private const string Questions =
+        "Você acompanha uma reunião em andamento. Leia o trecho da transcrição e sugira até 3 perguntas " +
+        "pertinentes que o participante poderia fazer agora, apenas nestas categorias: " +
+        "jargão não explicado, premissa oculta e decisão sem responsável. " +
+        "Escreva as perguntas em português do Brasil, curtas e diretas. " +
+        "Responda somente com JSON no formato {\"perguntas\":[\"...\"]}. " +
+        "Se nada for pertinente, responda {\"perguntas\":[]}.";
+
+    private const string Summary =
+        "Você resume reuniões em português do Brasil. Com base no material, responda somente com JSON no formato " +
+        "{\"contexto\":\"...\",\"decisoes\":\"...\",\"acoes\":\"...\",\"duvidas_em_aberto\":\"...\",\"termos_explicados\":\"...\"}. " +
+        "Cada valor é texto em Markdown (tópicos com '-'). Use \"-\" quando não houver conteúdo.";
+
+    private const string PartialNotes =
+        "Extraia notas objetivas, em português, deste trecho de reunião: contexto, decisões, ações com responsável, " +
+        "dúvidas em aberto e termos técnicos explicados. Responda só com as notas, em tópicos.";
+
+    public static string For(PromptKind kind) => kind switch
+    {
+        PromptKind.Questions => Questions,
+        PromptKind.Summary => Summary,
+        PromptKind.PartialNotes => PartialNotes,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+}

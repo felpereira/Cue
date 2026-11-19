@@ -113,6 +113,18 @@ Remove-Item "$([Environment]::GetFolderPath('Startup'))\Cue.lnk"
 - A captura **não** começa sozinha ao ligar o PC. Você sempre inicia pelo menu da bandeja. Isso é intencional: o ícone vermelho é o aviso de que algo está gravando.
 - Depois de mudar o `appsettings.json` ou o código, rode `dotnet publish` de novo e reinicie o Cue (**Sair** e abrir de novo).
 
+## Editar os prompts
+
+Os textos que o Cue manda ao Ollama ficam em arquivos `.md` em `%LOCALAPPDATA%\Cue\prompts`:
+
+| Arquivo | Para quê |
+| --- | --- |
+| `perguntas.md` | Sugestão de perguntas durante a reunião |
+| `resumo.md` | Resumo final em Markdown |
+| `notas-parciais.md` | Notas de cada parte, só em reuniões longas |
+
+O Cue cria os arquivos na primeira execução e nunca os sobrescreve. Edite com qualquer editor: o arquivo é lido a cada uso, então vale a partir do próximo ciclo ou resumo. Texto dentro de `<!-- -->` é ignorado, e arquivo vazio volta ao texto padrão. Para voltar ao padrão, apague o arquivo.
+
 ## 4. Se algo não funcionar
 
 | Sintoma | O que fazer |

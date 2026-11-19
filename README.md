@@ -30,6 +30,10 @@ Dados e logs ficam em `%LOCALAPPDATA%\Cue` (`cue.db`, `logs\`).
 
 `src/Cue.Host/appsettings.json`: endpoint e modelo do LLM (somente host loopback; qualquer outro é rejeitado), caminho do modelo Whisper, intervalo das sugestões, pasta dos resumos e caminhos do banco e dos logs.
 
+## Prompts editáveis
+
+Os prompts de perguntas, de resumo e de notas parciais ficam em `%LOCALAPPDATA%\Cue\prompts` (`perguntas.md`, `resumo.md`, `notas-parciais.md`). O Cue cria os arquivos com o texto padrão na primeira execução e nunca os sobrescreve. Edite quando quiser: o arquivo é lido a cada uso. Texto dentro de `<!-- -->` é ignorado. Se o arquivo ficar vazio, vale o texto padrão. Mantenha o formato JSON pedido no início de cada arquivo, ou as perguntas e o resumo não saem como esperado.
+
 ## Degradação
 
 Modelo Whisper ausente, falha de áudio, LLM indisponível ou erro de disco não derrubam o processo: o Cue registra em log e continua. Sem LLM, o arquivo final traz só a transcrição com o aviso "Resumo indisponível: LLM offline".

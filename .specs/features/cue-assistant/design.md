@@ -54,6 +54,12 @@ User: "adicione um teste na LLM antes de iniciar a transcrição". Port novo `IL
 
 ---
 
+## Revisão: prompts em arquivos .md
+
+User: "transformasse todos os prompts em arquivo.MD que eu possa editar a qualquer momento antes de iniciar". Port novo `IPromptProvider.Get(PromptKind)` no Application; os textos padrão ficam em `PromptDefaults`. `MarkdownPromptProvider` (Infrastructure) lê `perguntas.md`, `resumo.md` e `notas-parciais.md` de `Prompts:Directory` a cada uso, cria o que faltar com o texto padrão sob um comentário HTML de instruções e nunca sobrescreve. `SuggestionCycle` e `SummaryService` recebem o provedor como último parâmetro opcional (sem provedor, valem os padrões).
+
+---
+
 ## Code Reuse Analysis
 
 Greenfield: nada no repositório a reaproveitar. Reuso é de bibliotecas (tabela de pacotes) e de um único padrão: ports no Application, adapters no Infrastructure.

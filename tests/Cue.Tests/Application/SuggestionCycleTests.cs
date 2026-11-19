@@ -31,8 +31,8 @@ public class SuggestionCycleTests
             Notifier = new FakeNotifier(Log);
         }
 
-        public SuggestionCycle CreateCycle(ILlmClient llm, TimeSpan? timeout = null, SessionFeed? feed = null) =>
-            new(llm, Repository, Notifier, new FakeClock(), Logger, timeout ?? TimeSpan.FromSeconds(30), feed);
+        public SuggestionCycle CreateCycle(ILlmClient llm, TimeSpan? timeout = null, SessionFeed? feed = null, IPromptProvider? prompts = null) =>
+            new(llm, Repository, Notifier, new FakeClock(), Logger, timeout ?? TimeSpan.FromSeconds(30), feed, prompts);
 
         public void AddSegment(string text, int offsetSeconds, AudioSource source = AudioSource.System) =>
             Repository.Segments.Add(new TranscriptSegment(MeetingId, source, TimeSpan.FromSeconds(offsetSeconds), text));
@@ -75,6 +75,23 @@ public class SuggestionCycleTests
         await cycle.RunAsync(MeetingId, CancellationToken.None);
 
         Assert.Single(llm.Requests);
+    }
+
+    [Fact]
+    public async Task UsesTheQuestionPromptFromTheProviderAtEveryCycle()
+    {
+        var rig = new Rig();
+        rig.AddSegment("texto", 1);
+        var current = "PROMPT-UM";
+        var llm = new FakeLlm((_, _) => Json("P?"));
+        var cycle = rig.CreateCycle(llm, prompts: new FakePromptProvider(kind => kind == PromptKind.Questions ? current : "outro"));
+
+        await cycle.RunAsync(MeetingId, CancellationToken.None);
+        current = "PROMPT-DOIS";
+        rig.AddSegment("mais texto", 500);
+        await cycle.RunAsync(MeetingId, CancellationToken.None);
+
+        Assert.Equal(["PROMPT-UM", "PROMPT-DOIS"], llm.Requests.Select(r => r.System));
     }
 
     [Fact]

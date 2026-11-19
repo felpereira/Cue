@@ -715,6 +715,27 @@ Proof: run unit | Passed Cue.Tests.Infrastructure.OllamaClientTests.CheckReports
 **C29** - O teste aponta o Ollama parado (CUE-02, AC 9)
 Proof: run unit | Passed Cue.Tests.Infrastructure.OllamaClientTests.CheckReportsAServerThatIsDown
 
+**C30** - O prompt é relido do arquivo a cada uso: uma edição vale na chamada seguinte (CUE-04, AC 6)
+Proof: run unit | Passed Cue.Tests.Infrastructure.MarkdownPromptProviderTests.ReadsTheFileAgainOnEveryUse
+
+**C31** - O ciclo de perguntas usa o prompt do arquivo a cada ciclo (CUE-04, AC 6)
+Proof: run unit | Passed Cue.Tests.Application.SuggestionCycleTests.UsesTheQuestionPromptFromTheProviderAtEveryCycle
+
+**C32** - O resumo e as notas parciais usam os prompts dos arquivos (CUE-04, AC 6)
+Proof: run unit | Passed Cue.Tests.Application.SummaryServiceTests.UsesTheSummaryAndPartialNotesPromptsFromTheProvider
+
+**C33** - Arquivos que faltam são criados com o texto padrão (CUE-04, AC 7)
+Proof: run unit | Passed Cue.Tests.Infrastructure.MarkdownPromptProviderTests.SeedsMissingFilesWithTheDefaultPrompts
+
+**C34** - Um arquivo editado nunca é sobrescrito (CUE-04, AC 7)
+Proof: run unit | Passed Cue.Tests.Infrastructure.MarkdownPromptProviderTests.DoesNotOverwriteAnEditedFile
+
+**C35** - Arquivo vazio usa o texto padrão e registra aviso (CUE-04, AC 7)
+Proof: run unit | Passed Cue.Tests.Infrastructure.MarkdownPromptProviderTests.EmptyFileFallsBackToTheDefaultAndWarns
+
+**C36** - Texto dentro de comentários HTML é ignorado (CUE-04, AC 7)
+Proof: run unit | Passed Cue.Tests.Infrastructure.MarkdownPromptProviderTests.IgnoresHtmlComments
+
 ---
 
 ## Handoff

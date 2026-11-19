@@ -11,14 +11,6 @@ public sealed class SuggestionCycle
 {
     private const int MaxQuestions = 3;
 
-    private const string SystemPrompt =
-        "Você acompanha uma reunião em andamento. Leia o trecho da transcrição e sugira até 3 perguntas " +
-        "pertinentes que o participante poderia fazer agora, apenas nestas categorias: " +
-        "jargão não explicado, premissa oculta e decisão sem responsável. " +
-        "Escreva as perguntas em português do Brasil, curtas e diretas. " +
-        "Responda somente com JSON no formato {\"perguntas\":[\"...\"]}. " +
-        "Se nada for pertinente, responda {\"perguntas\":[]}.";
-
     private readonly ILlmClient llm;
     private readonly IMeetingRepository repository;
     private readonly INotifier notifier;
@@ -26,6 +18,7 @@ public sealed class SuggestionCycle
     private readonly ILogger<SuggestionCycle> logger;
     private readonly TimeSpan timeout;
     private readonly SessionFeed? feed;
+    private readonly IPromptProvider? prompts;
 
     private readonly HashSet<(AudioSource, TimeSpan)> analyzed = new();
     private readonly HashSet<string> shown = new();
@@ -38,9 +31,11 @@ public sealed class SuggestionCycle
         IClock clock,
         ILogger<SuggestionCycle> logger,
         TimeSpan? timeout = null,
-        SessionFeed? feed = null)
+        SessionFeed? feed = null,
+        IPromptProvider? prompts = null)
     {
         this.feed = feed;
+        this.prompts = prompts;
         this.llm = llm;
         this.repository = repository;
         this.notifier = notifier;
@@ -91,7 +86,7 @@ public sealed class SuggestionCycle
         timeoutSource.CancelAfter(timeout);
         try
         {
-            return await llm.CompleteAsync(SystemPrompt, BuildTranscript(fresh), timeoutSource.Token);
+            return await llm.CompleteAsync(CurrentPrompt(), BuildTranscript(fresh), timeoutSource.Token);
         }
         catch (Exception exception) when (exception is LlmUnavailableException or OperationCanceledException
             && !cancellationToken.IsCancellationRequested)
@@ -100,6 +95,8 @@ public sealed class SuggestionCycle
             return null;
         }
     }
+
+    private string CurrentPrompt() => prompts?.Get(PromptKind.Questions) ?? PromptDefaults.For(PromptKind.Questions);
 
     private static string BuildTranscript(IEnumerable<TranscriptSegment> segments)
     {

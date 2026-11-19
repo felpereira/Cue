@@ -11,21 +11,13 @@ public sealed class SummaryService : ISummaryGenerator
 {
     private const int ChunkCharacterLimit = 6000;
 
-    private const string NotesPrompt =
-        "Extraia notas objetivas, em português, deste trecho de reunião: contexto, decisões, ações com responsável, " +
-        "dúvidas em aberto e termos técnicos explicados. Responda só com as notas, em tópicos.";
-
-    private const string SummaryPrompt =
-        "Você resume reuniões em português do Brasil. Com base no material, responda somente com JSON no formato " +
-        "{\"contexto\":\"...\",\"decisoes\":\"...\",\"acoes\":\"...\",\"duvidas_em_aberto\":\"...\",\"termos_explicados\":\"...\"}. " +
-        "Cada valor é texto em Markdown (tópicos com '-'). Use \"-\" quando não houver conteúdo.";
-
     private readonly ILlmClient llm;
     private readonly IMeetingRepository repository;
     private readonly ISummaryFileWriter fileWriter;
     private readonly INotifier notifier;
     private readonly IClock clock;
     private readonly ILogger<SummaryService> logger;
+    private readonly IPromptProvider? prompts;
 
     public SummaryService(
         ILlmClient llm,
@@ -33,8 +25,10 @@ public sealed class SummaryService : ISummaryGenerator
         ISummaryFileWriter fileWriter,
         INotifier notifier,
         IClock clock,
-        ILogger<SummaryService> logger)
+        ILogger<SummaryService> logger,
+        IPromptProvider? prompts = null)
     {
+        this.prompts = prompts;
         this.llm = llm;
         this.repository = repository;
         this.fileWriter = fileWriter;
@@ -68,7 +62,7 @@ public sealed class SummaryService : ISummaryGenerator
         try
         {
             var material = await BuildMaterialAsync(segments, cancellationToken);
-            var raw = await llm.CompleteAsync(SummaryPrompt, material, cancellationToken);
+            var raw = await llm.CompleteAsync(PromptFor(PromptKind.Summary), material, cancellationToken);
             var sections = ParseSections(raw);
             var texts = questions.OrderBy(q => q.ShownAt).Select(q => q.Text).ToList();
             return (SummaryMarkdown.Compose(sections, texts), false);
@@ -95,7 +89,7 @@ public sealed class SummaryService : ISummaryGenerator
         var notes = new StringBuilder();
         for (var i = 0; i < chunks.Count; i++)
         {
-            var partial = await llm.CompleteAsync(NotesPrompt, chunks[i], cancellationToken);
+            var partial = await llm.CompleteAsync(PromptFor(PromptKind.PartialNotes), chunks[i], cancellationToken);
             notes.AppendLine($"Notas da parte {i + 1}:");
             notes.AppendLine(partial.Trim());
             notes.AppendLine();
@@ -103,6 +97,8 @@ public sealed class SummaryService : ISummaryGenerator
 
         return notes.ToString();
     }
+
+    private string PromptFor(PromptKind kind) => prompts?.Get(kind) ?? PromptDefaults.For(kind);
 
     private static List<string> SplitIntoChunks(List<string> lines)
     {

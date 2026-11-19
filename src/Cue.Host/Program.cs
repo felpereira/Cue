@@ -9,6 +9,7 @@ using Cue.Infrastructure.Llm;
 using Cue.Infrastructure.Logging;
 using Cue.Infrastructure.Notifications;
 using Cue.Infrastructure.Persistence;
+using Cue.Infrastructure.Prompts;
 using Cue.Infrastructure.Transcription;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -58,6 +59,8 @@ services.AddSingleton<ILlmClient>(provider =>
     }
 });
 services.AddSingleton<ILlmHealthCheck>(provider => (ILlmHealthCheck)provider.GetRequiredService<ILlmClient>());
+services.AddSingleton<IPromptProvider>(provider =>
+    new MarkdownPromptProvider(ReadPath("Prompts:Directory"), provider.GetRequiredService<ILogger<MarkdownPromptProvider>>()));
 services.AddSingleton<ISummaryFileWriter>(_ => new MarkdownFileWriter(ReadPath("Output:Directory")));
 services.AddSingleton<TrayHost>();
 services.AddSingleton<ICaptureIndicator>(provider => provider.GetRequiredService<TrayHost>());

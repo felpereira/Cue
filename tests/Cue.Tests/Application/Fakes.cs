@@ -112,6 +112,15 @@ public sealed class FakeLlm : ILlmClient
         new((_, _) => throw new LlmUnavailableException("offline"));
 }
 
+public sealed class FakePromptProvider : IPromptProvider
+{
+    private readonly Func<PromptKind, string> respond;
+
+    public FakePromptProvider(Func<PromptKind, string> respond) => this.respond = respond;
+
+    public string Get(PromptKind kind) => respond(kind);
+}
+
 public sealed class FakeNotifier : INotifier
 {
     private readonly EventLog? log;

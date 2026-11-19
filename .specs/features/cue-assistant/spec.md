@@ -3,6 +3,7 @@
 **Approved**: 2026-11-19 - user: "Spec aprovada. Avance para a fase Design e pare no gate de revisão antes de Tasks." / "então pode Approved"
 **Revised**: 2026-11-19 - user: "baixe para o minimo, possa colocar a cada 30 seguindos" (intervalo de sugestões: 30 s a 10 min, em segundos)
 **Revised**: 2026-11-19 - user: "adicione um teste na LLM antes de iniciar a transcrição" (teste do Ollama ao iniciar; falha avisa e a captura segue; confere servidor e modelo)
+**Revised**: 2026-11-19 - user: "Agora eu gostaria que vc transformasse todos os prompts em arquivo.MD que eu possa editar a qualquer momento antes de iniciar" (prompts de perguntas, resumo e notas parciais em arquivos .md editáveis)
 
 ## Problem Statement
 
@@ -127,6 +128,8 @@ Em reuniões, termos técnicos não explicados, premissas ocultas e decisões se
 3. The system SHALL não enviar telemetria.
 4. IF qualquer exceção ocorre em captura, transcrição, LLM ou persistência THEN o sistema SHALL registrar no log e manter o processo vivo.
 5. WHEN o usuário escolhe "Sair" durante uma captura THEN o sistema SHALL parar a captura e gerar o resumo antes de encerrar.
+6. The system SHALL ler os prompts de perguntas, de resumo e de notas parciais de arquivos `.md` (`perguntas.md`, `resumo.md`, `notas-parciais.md`) na pasta `Prompts:Directory` (padrão `%LOCALAPPDATA%\Cue\prompts`), relendo o arquivo a cada uso, de modo que uma edição vale a partir do próximo ciclo ou resumo.
+7. IF um arquivo de prompt não existe THEN o sistema SHALL criá-lo com o texto padrão, sem nunca sobrescrever um arquivo existente; IF o arquivo está vazio ou ilegível THEN SHALL usar o texto padrão e registrar aviso no log; texto dentro de comentários HTML (`<!-- -->`) SHALL ser ignorado.
 
 **Independent Test**: Executar sem internet e completar um ciclo iniciar → parar.
 

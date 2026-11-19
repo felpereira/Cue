@@ -25,8 +25,8 @@ public class SummaryServiceTests
             Repository.Segments.Add(new TranscriptSegment(Meeting.Id, AudioSource.System, TimeSpan.FromSeconds(9), "vamos começar"));
         }
 
-        public SummaryService CreateService(Cue.Application.Ports.ILlmClient llm) =>
-            new(llm, Repository, Writer, Notifier, new FakeClock(), Logger);
+        public SummaryService CreateService(Cue.Application.Ports.ILlmClient llm, Cue.Application.Ports.IPromptProvider? prompts = null) =>
+            new(llm, Repository, Writer, Notifier, new FakeClock(), Logger, prompts);
     }
 
     [Fact]
@@ -120,6 +120,32 @@ public class SummaryServiceTests
 
         Assert.Equal(2, rig.Logger.Entries.Count(e => e.Level == LogLevel.Error));
         Assert.Empty(rig.Notifier.Notifications);
+    }
+
+    [Fact]
+    public async Task UsesTheSummaryAndPartialNotesPromptsFromTheProvider()
+    {
+        var rig = new Rig();
+        rig.Repository.Segments.Clear();
+        for (var i = 0; i < 12; i++)
+        {
+            rig.Repository.Segments.Add(new TranscriptSegment(
+                rig.Meeting.Id, AudioSource.System, TimeSpan.FromSeconds(i * 10), new string('x', 1000) + i));
+        }
+
+        var llm = new FakeLlm((system, _) => system == "PROMPT-NOTAS" ? "nota" : SectionsJson);
+        var prompts = new FakePromptProvider(kind => kind switch
+        {
+            Cue.Application.Ports.PromptKind.Summary => "PROMPT-RESUMO",
+            Cue.Application.Ports.PromptKind.PartialNotes => "PROMPT-NOTAS",
+            _ => "outro",
+        });
+
+        await rig.CreateService(llm, prompts).GenerateAsync(rig.Meeting, CancellationToken.None);
+
+        Assert.All(llm.Requests.SkipLast(1), request => Assert.Equal("PROMPT-NOTAS", request.System));
+        Assert.True(llm.Requests.Count >= 3);
+        Assert.Equal("PROMPT-RESUMO", llm.Requests[^1].System);
     }
 
     [Fact]
