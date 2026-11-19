@@ -345,9 +345,9 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Onda de 1 s a 48 kHz estéreo vira 16000 amostras mono 16 bits (tolerância ±2 amostras)
-- [ ] Testes `PcmConverterTests`: 1 teste passa
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] Onda de 1 s a 48 kHz estéreo vira 16000 amostras mono 16 bits (tolerância ±2 amostras)
+- [x] Testes `PcmConverterTests`: 2 testes passam
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
 **Gate**: quick
