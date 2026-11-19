@@ -5,24 +5,25 @@ namespace Cue.Tests.Domain;
 public class SuggestionIntervalTests
 {
     [Theory]
-    [InlineData(5)]
-    [InlineData(7)]
-    [InlineData(10)]
-    public void AcceptsFiveToTen(int minutes)
+    [InlineData(30)]
+    [InlineData(60)]
+    [InlineData(420)]
+    [InlineData(600)]
+    public void AcceptsThirtySecondsToTenMinutes(int seconds)
     {
-        var interval = SuggestionInterval.FromMinutes(minutes);
+        var interval = SuggestionInterval.FromSeconds(seconds);
 
-        Assert.Equal(TimeSpan.FromMinutes(minutes), interval.Value);
+        Assert.Equal(TimeSpan.FromSeconds(seconds), interval.Value);
         Assert.False(interval.WasCorrected);
     }
 
     [Theory]
     [InlineData(0)]
-    [InlineData(4)]
-    [InlineData(11)]
-    public void OutOfRangeFallsBackToSeven(int minutes)
+    [InlineData(29)]
+    [InlineData(601)]
+    public void OutOfRangeFallsBackToSeven(int seconds)
     {
-        var interval = SuggestionInterval.FromMinutes(minutes);
+        var interval = SuggestionInterval.FromSeconds(seconds);
 
         Assert.Equal(TimeSpan.FromMinutes(7), interval.Value);
         Assert.True(interval.WasCorrected);

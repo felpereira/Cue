@@ -110,7 +110,7 @@ Sem outros pacotes (sem Serilog, sem Moq, sem MediatR): fakes escritos à mão; 
   - `TranscriptSegment` (MeetingId, Source, StartOffset, Text) - rejeita texto vazio
   - `SuggestedQuestion` (MeetingId, Text, ShownAt) + `QuestionNormalizer.Normalize(text)` (caixa, pontuação, espaços) para o critério de duplicata
   - `MeetingSummary` (Markdown, GeneratedAt, IsFallback)
-  - `SuggestionInterval` (value object): valida 5-10 min, senão 7 (critério de configuração)
+  - `SuggestionInterval` (value object): valida 30-600 s, senão 420 s (critério de configuração; revisado: "baixe para o minimo, possa colocar a cada 30 seguindos")
   - `SummaryMarkdown.Compose(sections, questions)` / `.ComposeFallback(transcript)` - monta as 5 seções na ordem + `## Perguntas sugeridas`
 - **Dependencies**: nenhuma.
 
@@ -158,7 +158,7 @@ Sem outros pacotes (sem Serilog, sem Moq, sem MediatR): fakes escritos à mão; 
   - `Program` - `Host.CreateApplicationBuilder`, registra serviços, `AddWindowsService` não usado (precisa de sessão de usuário para áudio e toast)
   - `TrayHost` (`IHostedService`) - thread STA com `NotifyIcon`; menu "Iniciar captura" / "Parar captura" / "Sair"; implementa `ICaptureIndicator` trocando o ícone (neutro/vermelho)
   - `SuggestionWorker` (`BackgroundService`) - `PeriodicTimer` com o `SuggestionInterval`; chama `SuggestionCycle` só com sessão ativa; captura exceções e loga
-  - `CueOptions` - `appsettings.json`: `Llm:Endpoint`, `Llm:Model`, `Whisper:ModelPath`, `Suggestions:IntervalMinutes`, `Output:Directory`
+  - `CueOptions` - `appsettings.json`: `Llm:Endpoint`, `Llm:Model`, `Whisper:ModelPath`, `Suggestions:IntervalSeconds`, `Output:Directory`
 - **Dependências**: Application, Infrastructure, Hosting.
 
 ---

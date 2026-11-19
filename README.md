@@ -19,7 +19,7 @@ dotnet run --project src/Cue.Host
 Um ícone cinza aparece na bandeja. Menu: **Iniciar captura**, **Parar captura**, **Sair**.
 
 - Capturando: o ícone fica vermelho.
-- A cada 7 minutos (configurável de 5 a 10), um toast mostra até 3 perguntas sugeridas.
+- A cada 7 minutos (configurável de 30 segundos a 10 minutos, em `Suggestions:IntervalSeconds`), um toast mostra até 3 perguntas sugeridas.
 - Ao parar, o resumo é gravado em `Documents\Cue\<aaaa-mm-dd_HHmm>.md` com as seções Contexto, Decisões, Ações, Dúvidas em aberto, Termos explicados e Perguntas sugeridas.
 
 Dados e logs ficam em `%LOCALAPPDATA%\Cue` (`cue.db`, `logs\`).

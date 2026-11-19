@@ -1,6 +1,7 @@
 # Cue Assistant Specification
 
 **Approved**: 2026-11-19 - user: "Spec aprovada. Avance para a fase Design e pare no gate de revisão antes de Tasks." / "então pode Approved"
+**Revised**: 2026-11-19 - user: "baixe para o minimo, possa colocar a cada 30 seguindos" (intervalo de sugestões: 30 s a 10 min, em segundos)
 
 ## Problem Statement
 
@@ -9,7 +10,7 @@ Em reuniões, termos técnicos não explicados, premissas ocultas e decisões se
 ## Goals
 
 - [ ] Capturar microfone (Me) e áudio do sistema (System) e produzir transcrição local rotulada por origem.
-- [ ] Exibir até 3 sugestões de pergunta a cada 5 a 10 minutos durante a reunião (padrão 7), geradas por LLM local.
+- [ ] Exibir até 3 sugestões de pergunta em intervalo configurável de 30 segundos a 10 minutos durante a reunião (padrão 7 minutos), geradas por LLM local.
 - [ ] Gerar, ao parar a captura, um resumo Markdown com 5 seções fixas e persisti-lo em SQLite.
 - [ ] Operar sem nenhuma chamada de rede além de loopback.
 
@@ -37,7 +38,7 @@ Em reuniões, termos técnicos não explicados, premissas ocultas e decisões se
 | Endpoint Ollama | `http://localhost:11434`, configurável, só loopback aceito | Briefing | y |
 | Início/fim da captura | Itens "Iniciar captura" e "Parar captura" no menu da bandeja | Resposta Q4: "Iniciar e parar" | y |
 | Ícone de captura ativa | Ícone distinto (vermelho) enquanto captura; neutro quando parado | Briefing exige indicação | y |
-| Intervalo de sugestões | 7 min, configurável de 5 a 10 min | Resposta do usuário: "3 perguntas a cada 5-10 min"; 7 é o ponto médio | n |
+| Intervalo de sugestões | 7 min (420 s), configurável de 30 s a 10 min em `Suggestions:IntervalSeconds` | Resposta do usuário: "3 perguntas a cada 5-10 min"; depois: "baixe para o minimo, possa colocar a cada 30 seguindos" | y |
 | Exibição das perguntas | Toast do Windows, até 3 por toast (Q2 confirmado: "Até 3 por toast") | Pacote de toast permitido no briefing | y (Q2 e Q3: "A seria boom. Otimo") |
 | Local do resumo | `%USERPROFILE%\Documents\Cue\<yyyy-MM-dd_HHmm>.md` e linha em SQLite | Resposta Q5: arquivo MD | y |
 | Banco SQLite | `%LOCALAPPDATA%\Cue\cue.db`, schema novo (nenhum existente) | Sem schema prévio | n |
@@ -80,7 +81,7 @@ Em reuniões, termos técnicos não explicados, premissas ocultas e decisões se
 **Acceptance Criteria**:
 
 1. WHILE a captura está ativa, WHEN passa o intervalo de sugestão (padrão 7 minutos) desde a última análise e existem segmentos novos THEN o sistema SHALL enviar ao LLM local os segmentos desse intervalo e solicitar até 3 perguntas.
-2. WHERE o intervalo de sugestão é configurado em `appsettings.json` o sistema SHALL aceitar valores de 5 a 10 minutos e, IF o valor está fora dessa faixa THEN SHALL usar 7 minutos e registrar aviso no log.
+2. WHERE o intervalo de sugestão é configurado em `appsettings.json` o sistema SHALL aceitar valores de 30 a 600 segundos em `Suggestions:IntervalSeconds` e, IF o valor está fora dessa faixa THEN SHALL usar 420 segundos (7 minutos) e registrar aviso no log.
 3. WHEN o LLM devolve sugestões THEN o sistema SHALL exibir no máximo 3 perguntas em um único toast, descartando as excedentes.
 4. The system SHALL limitar cada sugestão às categorias jargão não explicado, premissa oculta e decisão sem responsável.
 5. WHEN o sistema exibe um toast de perguntas THEN o sistema SHALL persistir cada pergunta no SQLite com o instante de exibição, antes de exibir o toast.

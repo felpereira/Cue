@@ -37,7 +37,7 @@ public class SuggestionWorkerTests
                 new ListLogger<MeetingSession>(),
                 new ListLogger<TranscriptionPipeline>());
             var cycle = new SuggestionCycle(Llm, Repository, Notifier, new FakeClock(), new ListLogger<SuggestionCycle>());
-            Worker = new SuggestionWorker(Session, cycle, SuggestionInterval.FromMinutes(7), Clock, Logger);
+            Worker = new SuggestionWorker(Session, cycle, SuggestionInterval.FromSeconds(420), Clock, Logger);
         }
     }
 
@@ -118,7 +118,7 @@ public class SuggestionWorkerTests
             new FakeTranscriber(_ => "fala"), repository, new NoSummary(), notifier, new FakeIndicator(),
             new FakeClock(), new ListLogger<MeetingSession>(), new ListLogger<TranscriptionPipeline>());
         var cycle = new SuggestionCycle(new HangingLlm(), repository, notifier, new FakeClock(), new ListLogger<SuggestionCycle>());
-        var worker = new SuggestionWorker(session, cycle, SuggestionInterval.FromMinutes(7), new FakeClock(), new ListLogger<SuggestionWorker>());
+        var worker = new SuggestionWorker(session, cycle, SuggestionInterval.FromSeconds(420), new FakeClock(), new ListLogger<SuggestionWorker>());
         await session.StartAsync(CancellationToken.None);
         repository.Segments.Add(new TranscriptSegment(session.Current!.Id, AudioSource.System, TimeSpan.FromSeconds(3), "texto"));
         var running = worker.RunOnceAsync(CancellationToken.None);

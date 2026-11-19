@@ -75,7 +75,7 @@ Se der erro de conexão, abra o **Ollama** pelo menu Iniciar.
 
 1. Um **ícone cinza** aparece na bandeja, perto do relógio. Pode estar escondido na seta `^`.
 2. Clique com o botão direito e escolha **Iniciar captura**. O ícone fica **vermelho** enquanto grava.
-3. A cada 7 minutos (configurável de 5 a 10), um toast mostra até 3 perguntas sugeridas.
+3. A cada 7 minutos (configurável de 30 segundos a 10 minutos, em `Suggestions:IntervalSeconds`), um toast mostra até 3 perguntas sugeridas.
 4. Escolha **Parar captura** ao fim da reunião. O resumo é gravado em `Documents\Cue\<aaaa-mm-dd_HHmm>.md`.
 5. **Sair** fecha o Cue. Se houver captura ativa, ela é encerrada e o resumo gerado antes de fechar.
 
