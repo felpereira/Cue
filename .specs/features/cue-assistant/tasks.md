@@ -598,10 +598,10 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Um ciclo iniciar → falar → ciclo de perguntas → parar produz segmentos, perguntas e o `.md` com as seções
-- [ ] README lista: Windows, .NET 8 SDK, modelo Whisper `.bin` em `%LOCALAPPDATA%\Cue\models`, Ollama com o modelo configurado, como executar
-- [ ] Testes `EndToEndTests`: 1 teste passa
-- [ ] `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo` verdes; "Concluído etapa (f)"
+- [x] Um ciclo iniciar → falar → ciclo de perguntas → parar produz segmentos, perguntas e o `.md` com as seções
+- [x] README lista: Windows, .NET 8 SDK, modelo Whisper `.bin` em `%LOCALAPPDATA%\Cue\models`, Ollama com o modelo configurado, como executar
+- [x] Testes `EndToEndTests`: 1 teste passa
+- [x] `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo` verdes; "Concluído etapa (f)"
 
 **Tests**: integration
 **Gate**: build

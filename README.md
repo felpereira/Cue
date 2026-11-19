@@ -1,0 +1,39 @@
+# Cue
+
+Agente local para Windows que transcreve reuniões (microfone e áudio do sistema), sugere perguntas durante a reunião e gera um resumo em Markdown ao final. Roda 100% offline: a única conexão de rede permitida é o Ollama em `localhost`.
+
+## Pré-requisitos
+
+- Windows 10/11 x64.
+- .NET 8 SDK para compilar; .NET 8 Desktop Runtime para executar (o Host usa WinForms para a bandeja).
+- Um modelo Whisper em formato ggml (`.bin`), por exemplo `ggml-base.bin`, copiado para `%LOCALAPPDATA%\Cue\models\ggml-base.bin`. O Cue não baixa nada: obtenha o arquivo uma vez, antes de ficar offline.
+- [Ollama](https://ollama.com) instalado e em execução, com o modelo configurado já baixado (`ollama pull llama3.1:8b`).
+
+## Executar
+
+```
+dotnet build Cue.sln
+dotnet run --project src/Cue.Host
+```
+
+Um ícone cinza aparece na bandeja. Menu: **Iniciar captura**, **Parar captura**, **Sair**.
+
+- Capturando: o ícone fica vermelho.
+- A cada 7 minutos (configurável de 5 a 10), um toast mostra até 3 perguntas sugeridas.
+- Ao parar, o resumo é gravado em `Documents\Cue\<aaaa-mm-dd_HHmm>.md` com as seções Contexto, Decisões, Ações, Dúvidas em aberto, Termos explicados e Perguntas sugeridas.
+
+Dados e logs ficam em `%LOCALAPPDATA%\Cue` (`cue.db`, `logs\`).
+
+## Configuração
+
+`src/Cue.Host/appsettings.json`: endpoint e modelo do LLM (somente host loopback; qualquer outro é rejeitado), caminho do modelo Whisper, intervalo das sugestões, pasta dos resumos e caminhos do banco e dos logs.
+
+## Degradação
+
+Modelo Whisper ausente, falha de áudio, LLM indisponível ou erro de disco não derrubam o processo: o Cue registra em log e continua. Sem LLM, o arquivo final traz só a transcrição com o aviso "Resumo indisponível: LLM offline".
+
+## Testes
+
+```
+dotnet test Cue.sln
+```
