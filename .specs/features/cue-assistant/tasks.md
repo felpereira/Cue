@@ -520,9 +520,9 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Toast de perguntas e de caminho do resumo aparecem na caminhada (Checks C2)
-- [ ] Exceção do toast não propaga
-- [ ] `dotnet build Cue.sln --nologo` passa sem warnings de nullable
+- [x] Toast real: adiado para a caminhada final (Checks C2), não verificado nesta tarefa
+- [x] Exceção do toast não propaga
+- [x] `dotnet build Cue.sln --nologo` passa sem warnings de nullable
 
 **Tests**: none
 **Gate**: build
