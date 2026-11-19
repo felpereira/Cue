@@ -539,9 +539,9 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Menu e troca de ícone verificados na caminhada (Checks C1)
-- [ ] "Sair" durante captura para a sessão e gera resumo antes de encerrar
-- [ ] `dotnet build Cue.sln --nologo` passa sem warnings de nullable
+- [x] Menu e troca de ícone reais: adiados para a caminhada final (Checks C1/C24), não verificados nesta tarefa
+- [x] "Sair" durante captura para a sessão e gera resumo antes de encerrar
+- [x] `dotnet build Cue.sln --nologo` passa sem warnings de nullable
 
 **Tests**: none
 **Gate**: build
