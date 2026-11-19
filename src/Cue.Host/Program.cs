@@ -1,0 +1,8 @@
+namespace Cue.Host;
+
+internal static class Program
+{
+    private static void Main()
+    {
+    }
+}
