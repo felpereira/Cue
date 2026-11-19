@@ -203,11 +203,11 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Ordem: Contexto, Decisões, Ações, Dúvidas em aberto, Termos explicados, Perguntas sugeridas
-- [ ] Fallback contém "Resumo indisponível: LLM offline" e a transcrição, sem as 5 seções
-- [ ] Testes `SummaryMarkdownTests`: 3 testes passam
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
-- [ ] Fim da fase: `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo` verdes
+- [x] Ordem: Contexto, Decisões, Ações, Dúvidas em aberto, Termos explicados, Perguntas sugeridas
+- [x] Fallback contém "Resumo indisponível: LLM offline" e a transcrição, sem as 5 seções
+- [x] Testes `SummaryMarkdownTests`: 3 testes passam
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] Fim da fase: `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo` verdes
 
 **Tests**: unit
 **Gate**: build
