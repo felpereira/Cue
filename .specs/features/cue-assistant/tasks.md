@@ -462,10 +462,10 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Reunião, segmentos, perguntas e resumo fazem round trip em SQLite em memória; `source` fora de Me/System é rejeitado
-- [ ] Nenhuma tabela anterior é alterada (`CREATE IF NOT EXISTS` apenas)
-- [ ] Testes `SqliteMeetingRepositoryTests`: 2 testes passam
-- [ ] Gate check passes: `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo`
+- [x] Reunião, segmentos, perguntas e resumo fazem round trip em SQLite em arquivo temporário; `source` fora de Me/System é rejeitado
+- [x] Nenhuma tabela anterior é alterada (`CREATE IF NOT EXISTS` apenas)
+- [x] Testes `SqliteMeetingRepositoryTests`: 3 testes passam
+- [x] Gate check passes: `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo`
 
 **Tests**: integration
 **Gate**: full
