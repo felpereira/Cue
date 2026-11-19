@@ -441,11 +441,11 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Com `HttpMessageHandler` fake, envia modelo e mensagens ao `/api/chat` e devolve o conteúdo
-- [ ] Timeout e erro de conexão viram `LlmUnavailableException`
-- [ ] Endpoint remoto lança na construção
-- [ ] Testes `OllamaClientTests`: 3 testes passam
-- [ ] `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo` verdes; "Concluído etapa (d)"
+- [x] Com `HttpMessageHandler` fake, envia modelo e mensagens ao `/api/chat` e devolve o conteúdo
+- [x] Timeout e erro de conexão viram `LlmUnavailableException`
+- [x] Endpoint remoto lança na construção
+- [x] Testes `OllamaClientTests`: 5 testes passam
+- [x] `dotnet build Cue.sln --nologo; dotnet test Cue.sln --nologo` verdes; "Concluído etapa (d)"
 
 **Tests**: integration
 **Gate**: build
