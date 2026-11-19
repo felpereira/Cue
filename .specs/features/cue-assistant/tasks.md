@@ -261,10 +261,10 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Segmento persistido com texto, origem e offset; texto vazio não é persistido
-- [ ] Exceção do transcritor vira log e o pipeline segue
-- [ ] Testes `TranscriptionPipelineTests`: 3 testes passam
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] Segmento persistido com texto, origem e offset; texto vazio não é persistido
+- [x] Exceção do transcritor vira log e o pipeline segue
+- [x] Testes `TranscriptionPipelineTests`: 3 testes passam
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
 **Gate**: quick
