@@ -184,9 +184,9 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] 5 e 10 aceitos; 4, 11 e 0 viram 7 com `WasCorrected=true`
-- [ ] Testes `SuggestionIntervalTests`: 2 testes passam
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] 5 e 10 aceitos; 4, 11 e 0 viram 7 com `WasCorrected=true`
+- [x] Testes `SuggestionIntervalTests`: 6 casos de teste passam
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
 **Gate**: quick
