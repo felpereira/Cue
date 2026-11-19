@@ -57,6 +57,7 @@ services.AddSingleton<ILlmClient>(provider =>
         return new UnavailableLlmClient("The configured LLM endpoint is not a valid loopback address.");
     }
 });
+services.AddSingleton<ILlmHealthCheck>(provider => (ILlmHealthCheck)provider.GetRequiredService<ILlmClient>());
 services.AddSingleton<ISummaryFileWriter>(_ => new MarkdownFileWriter(ReadPath("Output:Directory")));
 services.AddSingleton<TrayHost>();
 services.AddSingleton<ICaptureIndicator>(provider => provider.GetRequiredService<TrayHost>());

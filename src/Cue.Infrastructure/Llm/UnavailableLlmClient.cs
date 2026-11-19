@@ -3,7 +3,7 @@ using Cue.Application.Ports;
 namespace Cue.Infrastructure.Llm;
 
 /// <summary>Stands in when the configured LLM endpoint is rejected, so the app degrades instead of failing.</summary>
-public sealed class UnavailableLlmClient : ILlmClient
+public sealed class UnavailableLlmClient : ILlmClient, ILlmHealthCheck
 {
     private readonly string reason;
 
@@ -11,4 +11,6 @@ public sealed class UnavailableLlmClient : ILlmClient
 
     public Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken cancellationToken) =>
         throw new LlmUnavailableException(reason);
+
+    public Task<string?> CheckAsync(CancellationToken cancellationToken) => Task.FromResult<string?>(reason);
 }

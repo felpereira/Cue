@@ -703,6 +703,18 @@ Proof: run unit | Passed Cue.Tests.Application.TranscriptionPipelineTests.SkipsE
 **C31** - Ciclo completo com fakes gera segmentos, perguntas e o `.md` (Success Criteria)
 Proof: run unit | Passed Cue.Tests.EndToEndTests.FullCycleProducesSegmentsQuestionsAndSummary
 
+**C26** - Ao iniciar, uma falha no teste do Ollama avisa por toast e log e a captura começa mesmo assim (CUE-02, AC 9)
+Proof: run unit | Passed Cue.Tests.Application.MeetingSessionTests.LlmCheckFailureWarnsAndStillCaptures
+
+**C27** - O teste do Ollama roda antes de qualquer fonte de áudio iniciar (CUE-02, AC 9)
+Proof: run unit | Passed Cue.Tests.Application.MeetingSessionTests.LlmCheckRunsBeforeCaptureStarts
+
+**C28** - O teste aponta o modelo não baixado, com o comando para baixá-lo (CUE-02, AC 9)
+Proof: run unit | Passed Cue.Tests.Infrastructure.OllamaClientTests.CheckReportsAMissingModelWithTheCommandToFixIt
+
+**C29** - O teste aponta o Ollama parado (CUE-02, AC 9)
+Proof: run unit | Passed Cue.Tests.Infrastructure.OllamaClientTests.CheckReportsAServerThatIsDown
+
 ---
 
 ## Handoff

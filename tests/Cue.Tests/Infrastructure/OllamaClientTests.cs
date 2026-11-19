@@ -37,6 +37,46 @@ public class OllamaClientTests
     private static OllamaClient CreateClient(StubHandler handler, TimeSpan? timeout = null) =>
         new(new Uri("http://localhost:11434"), "llama3.1:8b", handler, timeout ?? TimeSpan.FromSeconds(30));
 
+    private static HttpResponseMessage Tags(params string[] names) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(
+            JsonSerializer.Serialize(new { models = names.Select(name => new { name }).ToArray() }),
+            Encoding.UTF8,
+            "application/json"),
+    };
+
+    [Fact]
+    public async Task CheckPassesWhenTheConfiguredModelIsListed()
+    {
+        var handler = new StubHandler((_, _) => Task.FromResult(Tags("mistral:7b", "llama3.1:8b")));
+
+        var problem = await CreateClient(handler).CheckAsync(CancellationToken.None);
+
+        Assert.Null(problem);
+        Assert.Equal(HttpMethod.Get, handler.LastRequest!.Method);
+        Assert.Equal("http://localhost:11434/api/tags", handler.LastRequest.RequestUri!.ToString());
+    }
+
+    [Fact]
+    public async Task CheckReportsAMissingModelWithTheCommandToFixIt()
+    {
+        var handler = new StubHandler((_, _) => Task.FromResult(Tags("mistral:7b")));
+
+        var problem = await CreateClient(handler).CheckAsync(CancellationToken.None);
+
+        Assert.Equal("O modelo llama3.1:8b não está baixado no Ollama (rode: ollama pull llama3.1:8b)", problem);
+    }
+
+    [Fact]
+    public async Task CheckReportsAServerThatIsDown()
+    {
+        var handler = new StubHandler((_, _) => throw new HttpRequestException("connection refused"));
+
+        var problem = await CreateClient(handler).CheckAsync(CancellationToken.None);
+
+        Assert.Equal("O Ollama não respondeu em localhost", problem);
+    }
+
     [Fact]
     public async Task PostsToChatEndpoint()
     {

@@ -48,6 +48,12 @@ Sequência de "Parar captura": `MeetingSession.StopAsync` → para os `IAudioCap
 
 ---
 
+## Revisão: teste do LLM ao iniciar
+
+User: "adicione um teste na LLM antes de iniciar a transcrição". Port novo `ILlmHealthCheck.CheckAsync` (devolve `null` se pronto, ou o motivo). `OllamaClient` consulta `GET /api/tags` e confere o modelo configurado; `UnavailableLlmClient` devolve o motivo da rejeição. `MeetingSession.StartAsync` chama o teste (limite de 5 s) depois da checagem do modelo Whisper e antes de abrir as fontes; falha vira log, toast e `Warning` no `SessionFeed`, e a captura segue.
+
+---
+
 ## Code Reuse Analysis
 
 Greenfield: nada no repositório a reaproveitar. Reuso é de bibliotecas (tabela de pacotes) e de um único padrão: ports no Application, adapters no Infrastructure.

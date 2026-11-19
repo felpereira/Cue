@@ -16,6 +16,8 @@ dotnet build Cue.sln
 dotnet run --project src/Cue.Host
 ```
 
+Ao iniciar a captura, o Cue testa o Ollama (servidor e modelo). Se falhar, avisa por toast e a captura segue só com transcrição.
+
 Um ícone cinza aparece na bandeja. Menu: **Iniciar captura**, **Parar captura**, **Sair**.
 
 - Capturando: o ícone fica vermelho.

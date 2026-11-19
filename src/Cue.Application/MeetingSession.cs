@@ -25,6 +25,7 @@ public sealed class MeetingSession : IAsyncDisposable
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<RunningSource> running = new();
     private readonly SessionFeed? feed;
+    private readonly ILlmHealthCheck? llmCheck;
     private readonly object statusLock = new();
     private readonly HashSet<AudioSource> activeSources = new();
     private readonly HashSet<AudioSource> failedSources = new();
@@ -43,9 +44,11 @@ public sealed class MeetingSession : IAsyncDisposable
         IClock clock,
         ILogger<MeetingSession> logger,
         ILogger<TranscriptionPipeline> pipelineLogger,
-        SessionFeed? feed = null)
+        SessionFeed? feed = null,
+        ILlmHealthCheck? llmCheck = null)
     {
         this.feed = feed;
+        this.llmCheck = llmCheck;
         this.sources = sources;
         this.transcriber = transcriber;
         this.repository = repository;
@@ -83,7 +86,12 @@ public sealed class MeetingSession : IAsyncDisposable
                 return;
             }
 
+            var llmProblem = await CheckLlmAsync(cancellationToken);
             await OpenSessionAsync(cancellationToken);
+            if (llmProblem is not null && IsActive)
+            {
+                feed?.PublishWarning(llmProblem);
+            }
         }
         finally
         {
@@ -113,6 +121,36 @@ public sealed class MeetingSession : IAsyncDisposable
     {
         await StopAsync(CancellationToken.None);
         gate.Dispose();
+    }
+
+    /// <summary>Tests the LLM before capture starts. A problem is reported and capture goes on without it.</summary>
+    private async Task<string?> CheckLlmAsync(CancellationToken cancellationToken)
+    {
+        if (llmCheck is null)
+        {
+            return null;
+        }
+
+        string? problem;
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            problem = await llmCheck.CheckAsync(timeout.Token);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "The LLM check failed unexpectedly.");
+            problem = "Não foi possível testar o Ollama";
+        }
+
+        if (problem is not null)
+        {
+            logger.LogWarning("LLM check failed: {Problem}. Capture starts without questions and summary.", problem);
+            notifier.Notify("Cue", $"{problem}. A captura segue sem perguntas e resumo.");
+        }
+
+        return problem;
     }
 
     private async Task OpenSessionAsync(CancellationToken cancellationToken)

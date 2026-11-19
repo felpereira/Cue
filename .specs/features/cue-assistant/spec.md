@@ -2,6 +2,7 @@
 
 **Approved**: 2026-11-19 - user: "Spec aprovada. Avance para a fase Design e pare no gate de revisão antes de Tasks." / "então pode Approved"
 **Revised**: 2026-11-19 - user: "baixe para o minimo, possa colocar a cada 30 seguindos" (intervalo de sugestões: 30 s a 10 min, em segundos)
+**Revised**: 2026-11-19 - user: "adicione um teste na LLM antes de iniciar a transcrição" (teste do Ollama ao iniciar; falha avisa e a captura segue; confere servidor e modelo)
 
 ## Problem Statement
 
@@ -88,6 +89,7 @@ Em reuniões, termos técnicos não explicados, premissas ocultas e decisões se
 6. WHEN uma pergunta é igual (ignorando caixa e pontuação) a uma já exibida na sessão THEN o sistema SHALL descartá-la.
 7. IF o Ollama está indisponível ou excede 30 segundos THEN o sistema SHALL registrar no log, não exibir sugestões naquele ciclo e continuar capturando e transcrevendo.
 8. The system SHALL rejeitar, antes de qualquer conexão, endpoint de LLM cujo host não seja loopback (`localhost`, `127.0.0.1`, `::1`).
+9. WHEN o usuário escolhe "Iniciar captura" THEN o sistema SHALL, antes de abrir qualquer fonte de áudio, testar o Ollama (o servidor responde e o modelo configurado está baixado) e, IF o teste falha THEN SHALL registrar aviso no log, avisar por toast o motivo e iniciar a captura mesmo assim, sem perguntas e resumo.
 
 **Independent Test**: Com transcrição contendo "verticalizadas" sem definição, ver toast com a pergunta "O que são verticalizadas?".
 

@@ -1,4 +1,5 @@
 using Cue.Application;
+using Cue.Application.Ports;
 using Cue.Domain;
 using Microsoft.Extensions.Logging;
 
@@ -17,6 +18,28 @@ public class MeetingSessionTests
         }
     }
 
+    private sealed class FakeLlmCheck : ILlmHealthCheck
+    {
+        private readonly string? problem;
+        private readonly Func<bool>? captureStarted;
+
+        public FakeLlmCheck(string? problem, Func<bool>? captureStarted = null)
+        {
+            this.problem = problem;
+            this.captureStarted = captureStarted;
+        }
+
+        public int Calls { get; private set; }
+        public bool? CaptureHadStarted { get; private set; }
+
+        public Task<string?> CheckAsync(CancellationToken cancellationToken)
+        {
+            Calls++;
+            CaptureHadStarted = captureStarted?.Invoke();
+            return Task.FromResult(problem);
+        }
+    }
+
     private sealed class Rig
     {
         public FakeCaptureSource Me { get; } = new(AudioSource.Me);
@@ -30,7 +53,7 @@ public class MeetingSessionTests
         public List<CaptureStatus> Statuses { get; } = new();
         public MeetingSession Session { get; private set; } = null!;
 
-        public static Rig Create(bool transcriberAvailable = true, Action<Rig>? configure = null)
+        public static Rig Create(bool transcriberAvailable = true, Action<Rig>? configure = null, Func<Rig, ILlmHealthCheck>? llmCheck = null)
         {
             var rig = new Rig();
             configure?.Invoke(rig);
@@ -45,7 +68,8 @@ public class MeetingSessionTests
                 new FakeClock(),
                 rig.Logger,
                 new ListLogger<TranscriptionPipeline>(),
-                rig.Feed);
+                rig.Feed,
+                llmCheck?.Invoke(rig));
             return rig;
         }
     }
@@ -219,6 +243,46 @@ public class MeetingSessionTests
         Assert.Equal(AudioSource.System, Assert.Single(rig.Repository.Segments).Source);
         Assert.Contains(rig.Logger.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("failed during capture"));
         Assert.Single(rig.Summary.Requests);
+    }
+
+    [Fact]
+    public async Task LlmCheckFailureWarnsAndStillCaptures()
+    {
+        var rig = Rig.Create(llmCheck: _ => new FakeLlmCheck("O Ollama não respondeu em localhost"));
+
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        Assert.True(rig.Session.IsActive);
+        Assert.True(rig.Me.Started);
+        Assert.Contains(
+            rig.Notifier.Notifications,
+            n => n.Message == "O Ollama não respondeu em localhost. A captura segue sem perguntas e resumo.");
+        Assert.Contains(rig.Logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("LLM check failed"));
+        Assert.Equal("O Ollama não respondeu em localhost", rig.Feed.Status.Warning);
+    }
+
+    [Fact]
+    public async Task LlmCheckRunsBeforeCaptureStarts()
+    {
+        FakeLlmCheck? check = null;
+        var rig = Rig.Create(llmCheck: r => check = new FakeLlmCheck(null, () => r.Me.Started));
+
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        Assert.Equal(1, check!.Calls);
+        Assert.False(check.CaptureHadStarted);
+        Assert.True(rig.Me.Started);
+    }
+
+    [Fact]
+    public async Task LlmReadyDoesNotNotifyNorWarn()
+    {
+        var rig = Rig.Create(llmCheck: _ => new FakeLlmCheck(null));
+
+        await rig.Session.StartAsync(CancellationToken.None);
+
+        Assert.Empty(rig.Notifier.Notifications);
+        Assert.Null(rig.Feed.Status.Warning);
     }
 
     [Fact]
