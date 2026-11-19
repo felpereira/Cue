@@ -7,6 +7,7 @@ namespace Cue.Application;
 public sealed class SessionFeed
 {
     private readonly ILogger<SessionFeed>? logger;
+    private readonly object gate = new();
 
     public SessionFeed(ILogger<SessionFeed>? logger = null) => this.logger = logger;
 
@@ -23,10 +24,21 @@ public sealed class SessionFeed
 
     public void PublishQuestion(SuggestedQuestion question) => Raise(QuestionAdded, question);
 
-    public void PublishStatus(CaptureStatus status)
+    public void PublishStatus(CaptureStatus status) => UpdateStatus(_ => status);
+
+    public void PublishWarning(string warning) => UpdateStatus(current => current with { Warning = warning });
+
+    /// <summary>Builds the next status from the current one under a lock, so concurrent updates never overwrite each other.</summary>
+    public void UpdateStatus(Func<CaptureStatus, CaptureStatus> update)
     {
-        Status = status;
-        Raise(StatusChanged, status);
+        CaptureStatus next;
+        lock (gate)
+        {
+            next = update(Status);
+            Status = next;
+        }
+
+        Raise(StatusChanged, next);
     }
 
     private void Raise<T>(Action<T>? handlers, T value)

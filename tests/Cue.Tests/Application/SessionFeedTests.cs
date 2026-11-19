@@ -46,6 +46,23 @@ public class SessionFeedTests
     }
 
     [Fact]
+    public void WarningKeepsTheFailedSourcesPublishedBeforeIt()
+    {
+        var feed = new SessionFeed();
+        feed.PublishStatus(new CaptureStatus(
+            CaptureState.Capturing,
+            new HashSet<AudioSource> { AudioSource.System },
+            new HashSet<AudioSource> { AudioSource.Me },
+            null,
+            null));
+
+        feed.PublishWarning("Falha ao transcrever System");
+
+        Assert.Equal([AudioSource.Me], feed.Status.FailedSources);
+        Assert.Equal("Falha ao transcrever System", feed.Status.Warning);
+    }
+
+    [Fact]
     public void DoesNotReplayEventsToLateSubscriber()
     {
         var feed = new SessionFeed();

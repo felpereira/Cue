@@ -141,7 +141,7 @@ public sealed class MeetingSession : IAsyncDisposable
             await newPipeline.CompleteAsync();
             newMeeting.End(clock.UtcNow);
             await repository.SaveMeetingAsync(newMeeting, cancellationToken);
-            feed?.PublishStatus(CaptureStatus.Stopped);
+            PublishStopped(withFailedSources: true);
             return;
         }
 
@@ -149,7 +149,7 @@ public sealed class MeetingSession : IAsyncDisposable
         pipeline = newPipeline;
         sessionCancellation = new CancellationTokenSource();
         indicator.SetActive(true);
-        PublishCapturing(newMeeting.StartedAt, null);
+        PublishCapturing(newMeeting.StartedAt, opening: true);
     }
 
     private void TryStartSource(IAudioCaptureSource source, TranscriptionPipeline target, DateTimeOffset startedAt)
@@ -189,24 +189,45 @@ public sealed class MeetingSession : IAsyncDisposable
             failedSources.Add(source);
         }
 
-        if (IsActive)
-        {
-            PublishCapturing(meeting?.StartedAt, feed?.Status.Warning);
-        }
+        PublishCapturing(meeting?.StartedAt, opening: false);
     }
 
-    private void PublishCapturing(DateTimeOffset? startedAt, string? warning)
+    /// <summary>
+    /// A failure reaching this after the session stopped finds a state other than Capturing and changes nothing,
+    /// so it cannot bring the window back to "Capturando".
+    /// </summary>
+    private void PublishCapturing(DateTimeOffset? startedAt, bool opening)
     {
-        if (feed is null)
+        feed?.UpdateStatus(current =>
         {
-            return;
-        }
+            if (!opening && current.State != CaptureState.Capturing)
+            {
+                return current;
+            }
 
-        lock (statusLock)
+            lock (statusLock)
+            {
+                return new CaptureStatus(
+                    CaptureState.Capturing,
+                    activeSources.ToHashSet(),
+                    failedSources.ToHashSet(),
+                    opening ? null : current.Warning,
+                    startedAt);
+            }
+        });
+    }
+
+    private void PublishStopped(bool withFailedSources)
+    {
+        feed?.UpdateStatus(_ =>
         {
-            feed.PublishStatus(new CaptureStatus(
-                CaptureState.Capturing, activeSources.ToHashSet(), failedSources.ToHashSet(), warning, startedAt));
-        }
+            lock (statusLock)
+            {
+                return withFailedSources
+                    ? CaptureStatus.Stopped with { FailedSources = failedSources.ToHashSet() }
+                    : CaptureStatus.Stopped;
+            }
+        });
     }
 
     private async Task CloseSessionAsync(Meeting closing, CancellationToken cancellationToken)
@@ -219,7 +240,7 @@ public sealed class MeetingSession : IAsyncDisposable
 
         running.Clear();
         indicator.SetActive(false);
-        feed?.PublishStatus(CaptureStatus.Stopped);
+        PublishStopped(withFailedSources: false);
 
         if (pipeline is not null)
         {

@@ -94,7 +94,7 @@ public sealed class LiveTranscriptForm : Form
             }
         });
 
-    private void OnStatusChanged(CaptureStatus status) => Post(() => ApplyStatus(status));
+    private void OnStatusChanged(CaptureStatus _) => Post(() => ApplyStatus(feed.Status));
 
     private void Post(Action action)
     {
@@ -162,8 +162,11 @@ public sealed class LiveTranscriptForm : Form
             logger.LogError(exception, "The live window could not load the meeting history.");
             Post(() =>
             {
-                loadError = "Não foi possível carregar o histórico";
-                ApplyStatus(feed.Status);
+                if (loadGeneration == generation)
+                {
+                    loadError = "Não foi possível carregar o histórico";
+                    ApplyStatus(feed.Status);
+                }
             });
         }
     }

@@ -74,7 +74,7 @@ T5 → T6 → T7
 - [x] Um assinante que lança exceção não afeta o publicador nem os outros assinantes, e a falha vai ao log
 - [x] `Status` devolve o último estado publicado (inicial: `Stopped`)
 - [x] Assinante que entra depois não recebe eventos antigos (o feed não guarda texto)
-- [x] 3 testes novos em `SessionFeedTests` passam
+- [x] 4 testes novos em `SessionFeedTests` passam
 - [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
@@ -99,7 +99,7 @@ T5 → T6 → T7
 - [x] Evento depois do `Load` entra no fim; evento já presente no snapshot é ignorado; evento chegado antes do `Load` sobrevive a ele
 - [x] Caracteres de controle e quebras de linha do texto viram espaço
 - [x] `Describe` devolve "Captura parada", "Capturando: <origens ativas>", a fonte que falhou mantendo a outra, "Modelo de transcrição ausente" e o aviso de falha de transcrição
-- [x] 12 testes novos em `LiveTranscriptViewTests` passam
+- [x] 14 testes novos em `LiveTranscriptViewTests` passam
 - [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
@@ -241,8 +241,8 @@ Proof: run unit | Passed Cue.Tests.Application.TranscriptionPipelineTests.Publis
 **C4** - A fala é formatada como `[Me 00:03:12] texto` (CUE-05, AC 3)
 Proof: run unit | Passed Cue.Tests.Application.LiveTranscriptViewTests.FormatsSpeechWithSourceAndOffset
 
-**C5** - Falas ao vivo entram depois do snapshot, e a que já estava no snapshot não repete (CUE-05, AC 3)
-Proof: run unit | Passed Cue.Tests.Application.LiveTranscriptViewTests.EventAlreadyInSnapshotIsIgnored
+**C5** - Uma fala que chegou ao vivo e depois vem no snapshot, com o instante já truncado em milissegundos como no SQLite, aparece uma só vez (CUE-05, AC 3)
+Proof: run unit | Passed Cue.Tests.Application.LiveTranscriptViewTests.LiveSegmentAndItsMillisecondStoredCopyAreOneLine
 
 **C6** - Com a sessão em andamento, o histórico aparece em ordem de instante antes das falas novas (CUE-05, AC 4)
 Proof: run unit | Passed Cue.Tests.Application.LiveTranscriptViewTests.LoadOrdersSnapshotAndPlacesQuestionsByShownAt

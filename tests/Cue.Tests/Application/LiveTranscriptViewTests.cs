@@ -85,6 +85,25 @@ public class LiveTranscriptViewTests
     }
 
     [Fact]
+    public void LiveSegmentAndItsMillisecondStoredCopyAreOneLine()
+    {
+        var view = new LiveTranscriptView(Start);
+        var live = new TranscriptSegment(MeetingId, AudioSource.System, TimeSpan.FromTicks(123456789), "uma fala");
+        var stored = new TranscriptSegment(MeetingId, AudioSource.System, TimeSpan.FromMilliseconds(12345), "uma fala");
+        view.Add(live);
+
+        view.Load([stored], []);
+
+        Assert.Equal("[System 00:00:12] uma fala", Assert.Single(view.Lines).Text);
+    }
+
+    [Fact]
+    public void DescribesStoppedWithFailedSources() =>
+        Assert.Equal(
+            "Captura parada | Falha: Me, System",
+            LiveTranscriptView.Describe(CaptureStatus.Stopped with { FailedSources = new HashSet<AudioSource> { AudioSource.System, AudioSource.Me } }));
+
+    [Fact]
     public void EventsBeforeLoadSurviveTheLoad()
     {
         var view = new LiveTranscriptView(Start);
@@ -104,11 +123,11 @@ public class LiveTranscriptViewTests
     {
         var view = new LiveTranscriptView(Start);
 
-        view.Add(Segment(AudioSource.Me, 5, "linha um\r\nlinha\tdois\u0007fim"));
+        view.Add(Segment(AudioSource.Me, 5, "linha um\r\nlinha\tdois\u0007fim" + (char)0x2028 + "e" + (char)0x2029 + "fim"));
         view.Add(Question("Quem\ndecide?", 6));
 
         Assert.Equal(
-            ["[Me 00:00:05] linha um  linha dois fim", "? Quem decide?"],
+            ["[Me 00:00:05] linha um  linha dois fim e fim", "? Quem decide?"],
             view.Lines.Select(l => l.Text));
     }
 

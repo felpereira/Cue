@@ -84,7 +84,7 @@ public sealed class TranscriptionPipeline
             catch (Exception exception)
             {
                 logger.LogError(exception, "Failed to transcribe or persist a {Source} utterance.", source);
-                feed?.PublishStatus(feed.Status with { Warning = $"Falha ao transcrever {source}" });
+                feed?.PublishWarning($"Falha ao transcrever {source}");
             }
         }
     }

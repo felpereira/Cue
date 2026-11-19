@@ -16,7 +16,7 @@ public sealed class LiveTranscriptView
 {
     private readonly DateTimeOffset meetingStartedAt;
     private readonly List<ViewLine> lines = new();
-    private readonly HashSet<(AudioSource, TimeSpan)> speechKeys = new();
+    private readonly HashSet<(AudioSource, long)> speechKeys = new();
     private readonly HashSet<(string, DateTimeOffset)> questionKeys = new();
 
     public LiveTranscriptView(DateTimeOffset meetingStartedAt) => this.meetingStartedAt = meetingStartedAt;
@@ -40,7 +40,8 @@ public sealed class LiveTranscriptView
     /// <summary>Returns the index the line was inserted at, or -1 when it was already present.</summary>
     public int Add(TranscriptSegment segment)
     {
-        if (!speechKeys.Add((segment.Source, segment.StartOffset)))
+        // Stored offsets are whole milliseconds, so the live copy and the stored copy must share a key.
+        if (!speechKeys.Add((segment.Source, (long)segment.StartOffset.TotalMilliseconds)))
         {
             return -1;
         }
@@ -69,7 +70,9 @@ public sealed class LiveTranscriptView
 
         if (status.State == CaptureState.Stopped)
         {
-            return "Captura parada";
+            return status.FailedSources.Count == 0
+                ? "Captura parada"
+                : $"Captura parada | Falha: {JoinSources(status.FailedSources)}";
         }
 
         var builder = new StringBuilder("Capturando: ");

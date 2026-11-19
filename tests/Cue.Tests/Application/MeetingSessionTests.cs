@@ -295,6 +295,8 @@ public class MeetingSessionTests
 
         await rig.Session.StartAsync(CancellationToken.None);
 
-        Assert.Equal(CaptureState.Stopped, Assert.Single(rig.Statuses).State);
+        var status = Assert.Single(rig.Statuses);
+        Assert.Equal(CaptureState.Stopped, status.State);
+        Assert.Equal([AudioSource.Me, AudioSource.System], status.FailedSources.OrderBy(s => s));
     }
 }
