@@ -303,11 +303,11 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Sem segmentos novos não chama o LLM; prompt cita as 3 categorias (jargão não explicado, premissa oculta, decisão sem responsável) e pede português
-- [ ] No máximo 3 perguntas em um único `NotifyQuestions`; duplicatas da sessão descartadas; persistência ocorre antes do toast
-- [ ] LLM indisponível/timeout/JSON inválido: loga, não notifica e retorna sem lançar
-- [ ] Testes `SuggestionCycleTests`: 7 testes passam
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] Sem segmentos novos não chama o LLM; prompt cita as 3 categorias (jargão não explicado, premissa oculta, decisão sem responsável) e pede português
+- [x] No máximo 3 perguntas em um único `NotifyQuestions`; duplicatas da sessão descartadas; persistência ocorre antes do toast
+- [x] LLM indisponível/timeout/JSON inválido: loga, não notifica e retorna sem lançar
+- [x] Testes `SuggestionCycleTests`: 10 testes passam
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
 **Gate**: quick
