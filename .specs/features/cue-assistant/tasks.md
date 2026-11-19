@@ -12,7 +12,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Status**: Approved
 **Approved**: 2026-11-19 - user: "Tasks aprovadas"
 **Build**: `dotnet build Cue.sln --nologo`
-**Run unit**: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo --logger "console;verbosity=detailed"`
+**Run unit**: `DOTNET_CLI_UI_LANGUAGE=en VSLANG=1033 dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo --logger "console;verbosity=detailed"`
 
 Nomes: métodos públicos em PascalCase com verbo no infinitivo; variáveis em camelCase; nada de MediatR. Nullable ligado, `WarningsAsErrors=nullable`. Cada etapa (a)-(f) do briefing termina com `dotnet build`, `dotnet test` e "Concluído: [o que foi feito]".
 
