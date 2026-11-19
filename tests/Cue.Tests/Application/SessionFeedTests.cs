@@ -1,0 +1,63 @@
+using Cue.Application;
+using Cue.Domain;
+using Microsoft.Extensions.Logging;
+
+namespace Cue.Tests.Application;
+
+public class SessionFeedTests
+{
+    private static TranscriptSegment Segment(string text) =>
+        new(Guid.NewGuid(), AudioSource.Me, TimeSpan.FromSeconds(5), text);
+
+    [Fact]
+    public void ThrowingSubscriberDoesNotAffectPublisherOrOthers()
+    {
+        var logger = new ListLogger<SessionFeed>();
+        var feed = new SessionFeed(logger);
+        var received = new List<string>();
+        feed.SegmentAdded += _ => throw new InvalidOperationException("window disposed");
+        feed.SegmentAdded += segment => received.Add(segment.Text);
+
+        var exception = Record.Exception(() => feed.PublishSegment(Segment("bom dia")));
+
+        Assert.Null(exception);
+        Assert.Equal(["bom dia"], received);
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error);
+    }
+
+    [Fact]
+    public void StatusKeepsLastPublished()
+    {
+        var feed = new SessionFeed();
+        var raised = new List<CaptureStatus>();
+        feed.StatusChanged += raised.Add;
+        Assert.Equal(CaptureState.Stopped, feed.Status.State);
+        var capturing = new CaptureStatus(
+            CaptureState.Capturing,
+            new HashSet<AudioSource> { AudioSource.Me },
+            new HashSet<AudioSource>(),
+            null,
+            new DateTimeOffset(2026, 11, 19, 10, 0, 0, TimeSpan.Zero));
+
+        feed.PublishStatus(capturing);
+
+        Assert.Same(capturing, feed.Status);
+        Assert.Same(capturing, Assert.Single(raised));
+    }
+
+    [Fact]
+    public void DoesNotReplayEventsToLateSubscriber()
+    {
+        var feed = new SessionFeed();
+        feed.PublishSegment(Segment("antes"));
+        feed.PublishQuestion(new SuggestedQuestion(Guid.NewGuid(), "Quem decide?", DateTimeOffset.UtcNow));
+        var segments = new List<TranscriptSegment>();
+        var questions = new List<SuggestedQuestion>();
+
+        feed.SegmentAdded += segments.Add;
+        feed.QuestionAdded += questions.Add;
+
+        Assert.Empty(segments);
+        Assert.Empty(questions);
+    }
+}

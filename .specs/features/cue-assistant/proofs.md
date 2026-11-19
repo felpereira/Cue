@@ -1,6 +1,6 @@
 # cue-assistant proofs
 
-**HEAD**: 3f7843a
+**HEAD**: 9d2a289
 **Tree**: clean
 **Shell**: C:/Program Files/Git\bin\bash.exe
 **Result**: 32 pass, 0 fail
@@ -45,19 +45,19 @@
 `Run unit` - exit 0
 
 ```
-  Passed Cue.Tests.Infrastructure.OllamaClientTests.TimeoutThrowsLlmUnavailable [55 ms]
-  Passed Cue.Tests.Infrastructure.OllamaClientTests.DefaultHandlerFollowsNoRedirectsAndUsesNoProxy [1 ms]
+  Passed Cue.Tests.Infrastructure.OllamaClientTests.TimeoutThrowsLlmUnavailable [63 ms]
+  Passed Cue.Tests.Infrastructure.OllamaClientTests.DefaultHandlerFollowsNoRedirectsAndUsesNoProxy [< 1 ms]
   Passed Cue.Tests.Infrastructure.OllamaClientTests.ErrorStatusThrowsLlmUnavailable [< 1 ms]
   Passed Cue.Tests.Infrastructure.OllamaClientTests.RemoteEndpointThrowsOnConstruction [< 1 ms]
   Passed Cue.Tests.Infrastructure.OllamaClientTests.PostsToChatEndpoint [3 ms]
-  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.RoundTripsMeetingSegmentsQuestions [227 ms]
-[xUnit.net 00:00:00.55]   Finished:    Cue.Tests
-  Passed Cue.Tests.EndToEndTests.FullCycleProducesSegmentsQuestionsAndSummary [197 ms]
-  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.ReopeningKeepsExistingDataAndSchema [58 ms]
-  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.EnforcesSourceCheck [54 ms]
+  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.RoundTripsMeetingSegmentsQuestions [212 ms]
+[xUnit.net 00:00:00.54]   Finished:    Cue.Tests
+  Passed Cue.Tests.EndToEndTests.FullCycleProducesSegmentsQuestionsAndSummary [153 ms]
+  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.ReopeningKeepsExistingDataAndSchema [56 ms]
+  Passed Cue.Tests.Infrastructure.SqliteMeetingRepositoryTests.EnforcesSourceCheck [56 ms]
 
 Test Run Successful.
-Total tests: 89
-     Passed: 89
- Total time: 0,9641 Seconds
+Total tests: 90
+     Passed: 90
+ Total time: 0,9617 Seconds
 ```
