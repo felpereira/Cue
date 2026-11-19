@@ -312,7 +312,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 
 **Settled mid-build:** none
 **Dispatched:** none
-**Walked:** not yet - C1, C2, C7, C24 e C25 exigem a captura real na máquina do usuário.
+**Walked:** NÃO FEITA para C1, C2, C7, C24 e C25 (exigem a bandeja, a janela e a captura real na máquina do usuário). Feito apenas: `Cue.Host` executado por 12 s com o DI novo (SessionFeed, MeetingSession, SuggestionCycle): sobe sem erro no log. A janela, o menu e as falas reais NÃO foram vistos.
 
 ---
 
