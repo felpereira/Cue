@@ -14,6 +14,7 @@ public sealed class LiveTranscriptForm : Form
     private readonly MeetingSession session;
     private readonly IMeetingRepository repository;
     private readonly ILogger<LiveTranscriptForm> logger;
+    private readonly TranscriptDisplayMode displayMode;
     private readonly RichTextBox transcript;
     private readonly Label statusLine;
 
@@ -26,8 +27,10 @@ public sealed class LiveTranscriptForm : Form
         SessionFeed feed,
         MeetingSession session,
         IMeetingRepository repository,
-        ILogger<LiveTranscriptForm> logger)
+        ILogger<LiveTranscriptForm> logger,
+        TranscriptDisplayMode displayMode)
     {
+        this.displayMode = displayMode;
         this.feed = feed;
         this.session = session;
         this.repository = repository;
@@ -147,7 +150,7 @@ public sealed class LiveTranscriptForm : Form
         generation++;
         loadError = null;
         viewMeetingId = meeting.Id;
-        view = new LiveTranscriptView(meeting.StartedAt ?? status.MeetingStartedAt ?? DateTimeOffset.UtcNow);
+        view = new LiveTranscriptView(meeting.StartedAt ?? status.MeetingStartedAt ?? DateTimeOffset.UtcNow, displayMode);
         transcript.Clear();
         _ = LoadSnapshotAsync(meeting.Id, view, generation);
     }

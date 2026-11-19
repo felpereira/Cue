@@ -1,6 +1,7 @@
 # Live Transcript Window Specification
 
 **Approved**: 2026-11-19 - user: "Aprovado"
+**Revised**: 2026-11-19 - user: "para analise de melhorias, crie uma configuração no appsettings, para mostrar a frase não melhorada e a frase melhorada na trescrição mas quero uma configuração para mostrar as 2 ou somente a melhorada"
 
 ## Problem Statement
 
@@ -38,6 +39,9 @@ Esta feature altera a spec aprovada de `cue-assistant`: a linha "Interface além
 | Sessão encerrada | Janela mantém o texto da última sessão até a próxima captura | Evita sumir o texto ao parar | n |
 | Fechar a janela | Fechar esconde a janela e não afeta captura nem o processo | Fechar não pode matar a gravação | y |
 | Persistência | Nada novo é gravado; a janela só exibe | Privacidade e escopo | y |
+| Modo de exibição | `LiveWindow:Display`: `Both` (padrão) ou `ImprovedOnly` | Pedido do usuário, para analisar as melhorias | y |
+| Original no histórico | O texto original só aparece se a janela viu a fala antes da melhoria; o SQLite guarda só o texto atual | O `UPDATE` substitui o texto; guardar o original pede nova coluna | n |
+| Fala que falha na melhoria em `ImprovedOnly` | Fica oculta na janela (continua no banco e no resumo) | Só o texto melhorado é exibido neste modo | n |
 
 **Open questions:** none.
 
@@ -59,6 +63,8 @@ Esta feature altera a spec aprovada de `cue-assistant`: a linha "Interface além
 4. WHEN a janela é aberta com a sessão já em andamento THEN o sistema SHALL exibir os segmentos já persistidos da sessão, em ordem de instante, antes das falas novas.
 5. WHEN o usuário fecha a janela THEN o sistema SHALL esconder a janela e manter captura e processo ativos.
 6. WHEN a captura não foi iniciada THEN a janela SHALL exibir o texto "Captura parada" e nenhuma fala.
+7. WHERE `LiveWindow:Display` em `appsettings.json` é `Both` (padrão) a janela SHALL exibir o texto original da fala de imediato e, quando a fala for melhorada, o texto melhorado logo abaixo do original; WHERE é `ImprovedOnly` SHALL exibir a fala só quando melhorada, apenas com o texto melhorado.
+8. IF `LiveWindow:Display` tem um valor desconhecido THEN o sistema SHALL usar `Both` e registrar aviso no log.
 
 **Independent Test**: Iniciar a captura, abrir a janela, falar ao microfone e ver a fala com `[Me ...]` aparecer.
 

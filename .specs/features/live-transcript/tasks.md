@@ -304,6 +304,21 @@ Proof: walk - com a janela aberta, parar, iniciar de novo e ver só o texto da n
 **C25** - Abrir a janela com muitos segmentos mantém a UI responsiva e a captura não trava (CUE-05, Edge Cases)
 Proof: walk - com a captura rodando por alguns minutos, abrir a janela e ver que ela aparece e as falas seguem entrando
 
+**C26** - Em `Both`, a fala melhorada aparece com o original acima e o texto melhorado logo abaixo (CUE-05, AC 7)
+Proof: run unit | Passed Cue.Tests.Application.LiveTranscriptViewTests.UpgradeReplacesTheRawLineWithTheImprovedOneKeepingTheOrder
+
+**C27** - Em `ImprovedOnly`, a fala crua fica oculta até ser melhorada e então aparece só com o texto melhorado (CUE-05, AC 7)
+Proof: run unit | Passed Cue.Tests.Application.LiveTranscriptViewTests.ImprovedOnlyHidesTheRawLineUntilItIsImproved
+
+**C28** - Em `ImprovedOnly`, as falas melhoradas mantêm a ordem por instante (CUE-05, AC 7)
+Proof: run unit | Passed Cue.Tests.Application.LiveTranscriptViewTests.ImprovedOnlyKeepsTheOrderAmongTheImprovedLines
+
+**C29** - Os dois valores são lidos sem diferenciar maiúsculas, e vazio vale `Both` (CUE-05, AC 7)
+Proof: run unit | Passed Cue.Tests.Application.TranscriptDisplayTests.ParsesTheTwoModesIgnoringCase
+
+**C30** - Um valor desconhecido vale `Both` e é sinalizado para o aviso no log (CUE-05, AC 8)
+Proof: run unit | Passed Cue.Tests.Application.TranscriptDisplayTests.AnUnknownValueFallsBackToBothAndIsReported
+
 ---
 
 ## Handoff

@@ -30,6 +30,12 @@ Decisões:
 
 ---
 
+## Revisão: modo de exibição (`LiveWindow:Display`)
+
+User: "uma configuração para mostrar as 2 ou somente a melhorada". `TranscriptDisplayMode` (`Both`, `ImprovedOnly`) é lido por `TranscriptDisplay.Parse` e entregue em `LiveWindowOptions`. `LiveTranscriptView` recebe o modo: em `Both` mostra o original e, ao melhorar, acrescenta abaixo `↳ texto melhorado`; em `ImprovedOnly` mantém a fala oculta até `Upgrade`. O original só é conhecido se a view viu a fala antes da melhoria (o SQLite guarda só o texto atual).
+
+---
+
 ## Code Reuse Analysis
 
 ### Existing Components to Reuse

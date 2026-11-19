@@ -148,7 +148,8 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
                 services.GetRequiredService<SessionFeed>(),
                 Session,
                 services.GetRequiredService<IMeetingRepository>(),
-                services.GetRequiredService<ILogger<LiveTranscriptForm>>());
+                services.GetRequiredService<ILogger<LiveTranscriptForm>>(),
+                services.GetRequiredService<LiveWindowOptions>().Display);
             liveForm.Show();
         }
         catch (Exception exception)

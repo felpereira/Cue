@@ -34,6 +34,10 @@ Dados e logs ficam em `%LOCALAPPDATA%\Cue` (`cue.db`, `logs\`).
 
 A fala transcrita pelo Whisper aparece na hora, com o texto original. Quando a fala seguinte chega (as duas fontes juntas, na ordem de chegada), o Ollama corrige a anterior usando como contexto a fala antes dela, já corrigida, e a fala depois dela, e o texto corrigido substitui o original na janela e no banco. Ao parar a captura, a última fala é corrigida sem fala seguinte. Antes de gerar perguntas, o Cue melhora a fala que ainda aguarda e espera, por até 60 segundos, para usar só falas melhoradas. Se o Ollama falhar, a fala fica com o texto original, marcada como não melhorada, e não entra nas sugestões. O prompt é o `melhoria.md`.
 
+## Mostrar a fala original e a melhorada
+
+`LiveWindow:Display` no `appsettings.json` define o que a janela de transcrição ao vivo mostra: `Both` (padrão) exibe o texto original na hora e, quando a melhoria termina, o texto melhorado logo abaixo, para comparar; `ImprovedOnly` exibe cada fala só depois de melhorada, com o texto melhorado. Em `ImprovedOnly`, uma fala que o Ollama não conseguiu melhorar não aparece na janela (continua no banco e no resumo). O original só aparece se a janela viu a fala antes da melhoria: o banco guarda só o texto atual.
+
 ## Prompts editáveis
 
 Os prompts de perguntas, de resumo e de notas parciais ficam em `%LOCALAPPDATA%\Cue\prompts` (`perguntas.md`, `resumo.md`, `notas-parciais.md`, `melhoria.md`). O Cue cria os arquivos com o texto padrão na primeira execução e nunca os sobrescreve. Edite quando quiser: o arquivo é lido a cada uso. Texto dentro de `<!-- -->` é ignorado. Se o arquivo ficar vazio, vale o texto padrão. Mantenha o formato JSON pedido no início de cada arquivo, ou as perguntas e o resumo não saem como esperado.

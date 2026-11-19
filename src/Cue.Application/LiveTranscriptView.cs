@@ -16,10 +16,15 @@ public sealed class LiveTranscriptView
 {
     private readonly DateTimeOffset meetingStartedAt;
     private readonly List<ViewLine> lines = new();
-    private readonly Dictionary<(AudioSource, long), (ViewLine Line, bool Improved)> speech = new();
+    private readonly TranscriptDisplayMode mode;
+    private readonly Dictionary<(AudioSource, long), SpeechEntry> speech = new();
     private readonly HashSet<(string, DateTimeOffset)> questionKeys = new();
 
-    public LiveTranscriptView(DateTimeOffset meetingStartedAt) => this.meetingStartedAt = meetingStartedAt;
+    public LiveTranscriptView(DateTimeOffset meetingStartedAt, TranscriptDisplayMode mode = TranscriptDisplayMode.Both)
+    {
+        this.meetingStartedAt = meetingStartedAt;
+        this.mode = mode;
+    }
 
     public IReadOnlyList<ViewLine> Lines => lines;
 
@@ -40,7 +45,10 @@ public sealed class LiveTranscriptView
         }
     }
 
-    /// <summary>Returns the index the line was inserted at, or -1 when it was already present.</summary>
+    /// <summary>
+    /// Returns the index the line was inserted at, or -1 when it was already present or is hidden
+    /// (a raw segment in <see cref="TranscriptDisplayMode.ImprovedOnly"/> shows up when it is improved).
+    /// </summary>
     public int Add(TranscriptSegment segment)
     {
         var key = KeyOf(segment);
@@ -49,29 +57,46 @@ public sealed class LiveTranscriptView
             return -1;
         }
 
-        var line = SpeechLine(segment);
-        speech[key] = (line, segment.IsImproved);
+        var entry = new SpeechEntry(segment.IsImproved ? null : segment.Text, segment.IsImproved);
+        speech[key] = entry;
+        var line = SpeechLine(segment, entry);
+        if (line is null)
+        {
+            return -1;
+        }
+
+        entry.Line = line;
         return Insert(line);
     }
 
-    /// <summary>Replaces a raw line by its improved text. Returns false when there is nothing to change.</summary>
+    /// <summary>
+    /// Shows the improved text of a segment seen before as raw: with the original above it in Both mode,
+    /// or as a line that appears now in ImprovedOnly mode. Returns false when there is nothing to change.
+    /// </summary>
     public bool Upgrade(TranscriptSegment improved)
     {
-        var key = KeyOf(improved);
-        if (!improved.IsImproved || !speech.TryGetValue(key, out var current) || current.Improved)
+        if (!improved.IsImproved || !speech.TryGetValue(KeyOf(improved), out var entry) || entry.Improved)
         {
             return false;
         }
 
-        var index = lines.FindIndex(line => ReferenceEquals(line, current.Line));
+        entry.Improved = true;
+        var line = SpeechLine(improved, entry)!;
+        if (entry.Line is null)
+        {
+            entry.Line = line;
+            Insert(line);
+            return true;
+        }
+
+        var index = lines.FindIndex(existing => ReferenceEquals(existing, entry.Line));
         if (index < 0)
         {
             return false;
         }
 
-        var upgraded = SpeechLine(improved);
-        lines[index] = upgraded;
-        speech[key] = (upgraded, true);
+        lines[index] = line;
+        entry.Line = line;
         return true;
     }
 
@@ -79,8 +104,39 @@ public sealed class LiveTranscriptView
     private static (AudioSource, long) KeyOf(TranscriptSegment segment) =>
         (segment.Source, (long)segment.StartOffset.TotalMilliseconds);
 
-    private static ViewLine SpeechLine(TranscriptSegment segment) =>
-        new(ViewLineKind.Speech, segment.StartOffset, $"[{segment.Source} {segment.StartOffset.ToString(@"hh\:mm\:ss")}] {Flatten(segment.Text)}");
+    /// <summary>The text of a speech line, or null when this mode hides it.</summary>
+    private ViewLine? SpeechLine(TranscriptSegment segment, SpeechEntry entry)
+    {
+        var header = $"[{segment.Source} {segment.StartOffset.ToString(@"hh\:mm\:ss")}]";
+        if (!segment.IsImproved)
+        {
+            return mode == TranscriptDisplayMode.Both
+                ? new ViewLine(ViewLineKind.Speech, segment.StartOffset, $"{header} {Flatten(segment.Text)}")
+                : null;
+        }
+
+        var showOriginal = mode == TranscriptDisplayMode.Both && entry.RawText is not null;
+        var text = showOriginal
+            ? $"{header} {Flatten(entry.RawText!)}\n   ↳ {Flatten(segment.Text)}"
+            : $"{header} {Flatten(segment.Text)}";
+        return new ViewLine(ViewLineKind.Speech, segment.StartOffset, text);
+    }
+
+    private sealed class SpeechEntry
+    {
+        public SpeechEntry(string? rawText, bool improved)
+        {
+            RawText = rawText;
+            Improved = improved;
+        }
+
+        /// <summary>The original text, known only when this view saw the segment before it was improved.</summary>
+        public string? RawText { get; }
+
+        public bool Improved { get; set; }
+
+        public ViewLine? Line { get; set; }
+    }
 
     /// <summary>Returns the index the line was inserted at, or -1 when it was already present.</summary>
     public int Add(SuggestedQuestion question)

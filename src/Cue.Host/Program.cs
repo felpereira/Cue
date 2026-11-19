@@ -81,6 +81,17 @@ services.AddSingleton(provider =>
 });
 services.AddSingleton<IReadOnlyList<IAudioCaptureSource>>(
     _ => [CaptureSources.CreateMicrophone(), CaptureSources.CreateLoopback()]);
+services.AddSingleton(provider =>
+{
+    var mode = TranscriptDisplay.Parse(builder.Configuration["LiveWindow:Display"], out var isInvalid);
+    if (isInvalid)
+    {
+        provider.GetRequiredService<ILogger<LiveTranscriptForm>>()
+            .LogWarning("LiveWindow:Display must be Both or ImprovedOnly; using Both.");
+    }
+
+    return new LiveWindowOptions(mode);
+});
 services.AddSingleton<SegmentImprover>();
 services.AddSingleton<SessionFeed>();
 services.AddSingleton<MeetingSession>();

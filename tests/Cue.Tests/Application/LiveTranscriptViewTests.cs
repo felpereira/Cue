@@ -110,7 +110,7 @@ public class LiveTranscriptViewTests
 
         Assert.True(changed);
         Assert.Equal(
-            ["[Me 00:00:05] antes", "[System 00:00:12] O Irã.", "[Me 00:00:30] depois"],
+            ["[Me 00:00:05] antes", "[System 00:00:12] o irais\n   ↳ O Irã.", "[Me 00:00:30] depois"],
             view.Lines.Select(l => l.Text));
         Assert.False(view.Upgrade(improved));
         Assert.False(view.Upgrade(new TranscriptSegment(MeetingId, AudioSource.Me, TimeSpan.FromSeconds(99), "x", isImproved: true)));
@@ -124,7 +124,61 @@ public class LiveTranscriptViewTests
 
         view.Load([new TranscriptSegment(MeetingId, AudioSource.Me, TimeSpan.FromSeconds(5), "O Irã.", isImproved: true)], []);
 
+        Assert.Equal("[Me 00:00:05] o irais\n   ↳ O Irã.", Assert.Single(view.Lines).Text);
+    }
+
+    [Fact]
+    public void BothShowsAnImprovedSegmentLoadedFromHistoryWithoutTheOriginal()
+    {
+        var view = new LiveTranscriptView(Start);
+
+        view.Load([new TranscriptSegment(MeetingId, AudioSource.Me, TimeSpan.FromSeconds(5), "O Irã.", isImproved: true)], []);
+
         Assert.Equal("[Me 00:00:05] O Irã.", Assert.Single(view.Lines).Text);
+    }
+
+    [Fact]
+    public void ImprovedOnlyHidesTheRawLineUntilItIsImproved()
+    {
+        var view = new LiveTranscriptView(Start, TranscriptDisplayMode.ImprovedOnly);
+        view.Add(Segment(AudioSource.Me, 5, "antes"));
+        var index = view.Add(Segment(AudioSource.System, 12, "o irais"));
+
+        Assert.Equal(-1, index);
+        Assert.Empty(view.Lines);
+
+        var changed = view.Upgrade(new TranscriptSegment(MeetingId, AudioSource.System, TimeSpan.FromSeconds(12), "O Irã.", isImproved: true));
+
+        Assert.True(changed);
+        Assert.Equal("[System 00:00:12] O Irã.", Assert.Single(view.Lines).Text);
+    }
+
+    [Fact]
+    public void ImprovedOnlyKeepsTheOrderAmongTheImprovedLines()
+    {
+        var view = new LiveTranscriptView(Start, TranscriptDisplayMode.ImprovedOnly);
+        view.Add(Segment(AudioSource.Me, 5, "um"));
+        view.Add(Segment(AudioSource.System, 12, "dois"));
+        view.Upgrade(new TranscriptSegment(MeetingId, AudioSource.System, TimeSpan.FromSeconds(12), "Dois.", isImproved: true));
+
+        view.Upgrade(new TranscriptSegment(MeetingId, AudioSource.Me, TimeSpan.FromSeconds(5), "Um.", isImproved: true));
+
+        Assert.Equal(["[Me 00:00:05] Um.", "[System 00:00:12] Dois."], view.Lines.Select(l => l.Text));
+    }
+
+    [Fact]
+    public void ImprovedOnlyShowsAnImprovedSegmentLoadedFromHistory()
+    {
+        var view = new LiveTranscriptView(Start, TranscriptDisplayMode.ImprovedOnly);
+
+        view.Load(
+            [
+                new TranscriptSegment(MeetingId, AudioSource.Me, TimeSpan.FromSeconds(5), "Melhorada.", isImproved: true),
+                Segment(AudioSource.System, 9, "ainda crua"),
+            ],
+            []);
+
+        Assert.Equal("[Me 00:00:05] Melhorada.", Assert.Single(view.Lines).Text);
     }
 
     [Fact]
