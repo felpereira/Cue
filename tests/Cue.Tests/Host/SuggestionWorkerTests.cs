@@ -21,6 +21,7 @@ public class SuggestionWorkerTests
         public MeetingSession Session { get; }
         public SuggestionWorker Worker { get; }
         public ListLogger<SuggestionWorker> Logger { get; } = new();
+        public FakeClock Clock { get; } = new();
 
         public Rig()
         {
@@ -31,11 +32,11 @@ public class SuggestionWorkerTests
                 new NoSummary(),
                 Notifier,
                 new FakeIndicator(),
-                new FakeClock(),
+                Clock,
                 new ListLogger<MeetingSession>(),
                 new ListLogger<TranscriptionPipeline>());
             var cycle = new SuggestionCycle(Llm, Repository, Notifier, new FakeClock(), new ListLogger<SuggestionCycle>());
-            Worker = new SuggestionWorker(Session, cycle, SuggestionInterval.FromMinutes(7), Logger);
+            Worker = new SuggestionWorker(Session, cycle, SuggestionInterval.FromMinutes(7), Clock, Logger);
         }
     }
 
@@ -67,5 +68,33 @@ public class SuggestionWorkerTests
 
         Assert.Null(exception);
         Assert.Contains(rig.Logger.Entries, e => e.Level == LogLevel.Error);
+    }
+
+    [Fact]
+    public async Task TickRunsOnlyAfterAFullIntervalSinceSessionStartAndSinceTheLastCycle()
+    {
+        var rig = new Rig();
+        await rig.Session.StartAsync(CancellationToken.None);
+        rig.Repository.Segments.Add(
+            new TranscriptSegment(rig.Session.Current!.Id, AudioSource.System, TimeSpan.FromSeconds(3), "primeiro"));
+        var start = rig.Clock.UtcNow;
+
+        rig.Clock.UtcNow = start.AddMinutes(6);
+        await rig.Worker.TickAsync(CancellationToken.None);
+        Assert.Empty(rig.Llm.Requests);
+
+        rig.Clock.UtcNow = start.AddMinutes(7);
+        await rig.Worker.TickAsync(CancellationToken.None);
+        Assert.Single(rig.Llm.Requests);
+
+        rig.Repository.Segments.Add(
+            new TranscriptSegment(rig.Session.Current.Id, AudioSource.System, TimeSpan.FromMinutes(8), "segundo"));
+        rig.Clock.UtcNow = start.AddMinutes(13);
+        await rig.Worker.TickAsync(CancellationToken.None);
+        Assert.Single(rig.Llm.Requests);
+
+        rig.Clock.UtcNow = start.AddMinutes(14);
+        await rig.Worker.TickAsync(CancellationToken.None);
+        Assert.Equal(2, rig.Llm.Requests.Count);
     }
 }

@@ -90,5 +90,16 @@ public sealed class EndToEndTests : IDisposable
 
         Assert.Contains("- O que são verticalizadas?", markdown);
         Assert.Contains(notifier.Notifications, n => n.Message == file);
+
+        await using var raw = new SqliteConnection($"Data Source={Path.Combine(root, "cue.db")}");
+        raw.Open();
+        using var command = raw.CreateCommand();
+        command.CommandText = "SELECT summary_md, summary_path, summary_is_fallback FROM meetings WHERE id = $id";
+        command.Parameters.AddWithValue("$id", meetingId.ToString());
+        using var reader = command.ExecuteReader();
+        Assert.True(reader.Read());
+        Assert.Equal(markdown, reader.GetString(0));
+        Assert.Equal(file, reader.GetString(1));
+        Assert.Equal(0, reader.GetInt32(2));
     }
 }
