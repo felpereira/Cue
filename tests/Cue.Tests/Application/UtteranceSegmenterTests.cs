@@ -68,4 +68,20 @@ public class UtteranceSegmenterTests
 
         Assert.Empty(utterances);
     }
+
+    [Fact]
+    public void OffsetFollowsArrivalTimeWhenTheDeviceSendsNothingDuringSilence()
+    {
+        var segmenter = new UtteranceSegmenter();
+
+        var first = segmenter.Push(Tone(1.0), TimeSpan.FromSeconds(1)).ToList();
+        first.AddRange(segmenter.Push(Silence(1.0), TimeSpan.FromSeconds(2)));
+        var later = segmenter.Push(Tone(1.0), TimeSpan.FromSeconds(61)).ToList();
+        later.AddRange(segmenter.Push(Silence(1.0), TimeSpan.FromSeconds(62)));
+
+        Assert.Single(first);
+        Assert.Equal(0.0, first[0].StartOffset.TotalSeconds, 1);
+        Assert.Single(later);
+        Assert.Equal(60.0, later[0].StartOffset.TotalSeconds, 1);
+    }
 }

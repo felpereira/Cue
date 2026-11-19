@@ -115,7 +115,7 @@ public sealed class MeetingSession : IAsyncDisposable
 
         foreach (var source in sources)
         {
-            TryStartSource(source, newPipeline);
+            TryStartSource(source, newPipeline, newMeeting.StartedAt ?? clock.UtcNow);
         }
 
         if (running.Count == 0)
@@ -132,10 +132,10 @@ public sealed class MeetingSession : IAsyncDisposable
         indicator.SetActive(true);
     }
 
-    private void TryStartSource(IAudioCaptureSource source, TranscriptionPipeline target)
+    private void TryStartSource(IAudioCaptureSource source, TranscriptionPipeline target, DateTimeOffset startedAt)
     {
         var segmenter = new UtteranceSegmenter();
-        var handlers = new RunningSource(source, segmenter, target);
+        var handlers = new RunningSource(source, segmenter, target, clock, startedAt);
         try
         {
             source.PcmAvailable += handlers.OnPcm;
@@ -195,16 +195,26 @@ public sealed class MeetingSession : IAsyncDisposable
         private readonly UtteranceSegmenter segmenter;
         private readonly TranscriptionPipeline target;
 
-        public RunningSource(IAudioCaptureSource source, UtteranceSegmenter segmenter, TranscriptionPipeline target)
+        private readonly IClock clock;
+        private readonly DateTimeOffset startedAt;
+
+        public RunningSource(
+            IAudioCaptureSource source,
+            UtteranceSegmenter segmenter,
+            TranscriptionPipeline target,
+            IClock clock,
+            DateTimeOffset startedAt)
         {
             this.source = source;
             this.segmenter = segmenter;
             this.target = target;
+            this.clock = clock;
+            this.startedAt = startedAt;
         }
 
         public void OnPcm(ReadOnlyMemory<short> pcm)
         {
-            foreach (var utterance in segmenter.Push(pcm))
+            foreach (var utterance in segmenter.Push(pcm, clock.UtcNow - startedAt))
             {
                 target.Enqueue(source.Source, utterance);
             }

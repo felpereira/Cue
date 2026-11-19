@@ -15,13 +15,23 @@ public sealed class UtteranceSegmenter
     private readonly List<short> pending = new();
     private readonly List<short> utterance = new();
     private long consumedSamples;
-    private long utteranceStart;
+    private TimeSpan anchorTime;
+    private long anchorSample;
+    private TimeSpan utteranceStart;
     private int voicedFrames;
     private int silentFrames;
 
-    public IReadOnlyList<Utterance> Push(ReadOnlyMemory<short> samples)
+    /// <param name="samples">PCM 16 kHz mono.</param>
+    /// <param name="elapsedAtEnd">Session time at which the last sample arrived; keeps offsets right when the device sends nothing during silence. Null means the stream is continuous.</param>
+    public IReadOnlyList<Utterance> Push(ReadOnlyMemory<short> samples, TimeSpan? elapsedAtEnd = null)
     {
         var emitted = new List<Utterance>();
+        var firstSampleIndex = consumedSamples + pending.Count;
+        var chunkDuration = TimeSpan.FromSeconds((double)samples.Length / SampleRate);
+        anchorTime = elapsedAtEnd is { } end
+            ? end - chunkDuration
+            : TimeSpan.FromSeconds((double)firstSampleIndex / SampleRate);
+        anchorSample = firstSampleIndex;
         pending.AddRange(samples.ToArray());
 
         while (pending.Count >= FrameSamples)
@@ -54,7 +64,8 @@ public sealed class UtteranceSegmenter
 
         if (utterance.Count == 0)
         {
-            utteranceStart = consumedSamples;
+            var start = anchorTime + TimeSpan.FromSeconds((double)(consumedSamples - anchorSample) / SampleRate);
+            utteranceStart = start < TimeSpan.Zero ? TimeSpan.Zero : start;
         }
 
         utterance.AddRange(frame);
@@ -78,8 +89,7 @@ public sealed class UtteranceSegmenter
     {
         if (voicedFrames >= MinVoicedFrames)
         {
-            var offset = TimeSpan.FromSeconds((double)utteranceStart / SampleRate);
-            emitted.Add(new Utterance(utterance.ToArray(), offset));
+            emitted.Add(new Utterance(utterance.ToArray(), utteranceStart));
         }
 
         utterance.Clear();
