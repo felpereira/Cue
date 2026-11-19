@@ -242,9 +242,9 @@ T21 → T22 → T23 → T24 → T25 → T26
 
 **Done when**:
 
-- [ ] Corta ao detectar silêncio após fala; nunca emite trecho maior que 15 s; trecho só de silêncio não é emitido
-- [ ] Testes `UtteranceSegmenterTests` com ondas sintéticas: 3 testes passam
-- [ ] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
+- [x] Corta ao detectar silêncio após fala; nunca emite trecho maior que 15 s; trecho só de silêncio não é emitido
+- [x] Testes `UtteranceSegmenterTests` com ondas sintéticas: 3 testes passam
+- [x] Gate check passes: `dotnet test tests/Cue.Tests/Cue.Tests.csproj --nologo`
 
 **Tests**: unit
 **Gate**: quick
