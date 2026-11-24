@@ -17,6 +17,11 @@ public sealed class LiveTranscriptForm : Form
     private readonly TranscriptDisplayMode displayMode;
     private readonly RichTextBox transcript;
     private readonly Label statusLine;
+    private readonly Label optionsLine;
+    private readonly Label hearingLine;
+    private readonly System.Windows.Forms.Timer hearingTimer = new() { Interval = 250 };
+    private readonly ActiveOptions options;
+    private readonly System.Windows.Forms.Timer optionsTimer = new() { Interval = 2000 };
 
     private LiveTranscriptView? view;
     private Guid viewMeetingId;
@@ -28,8 +33,10 @@ public sealed class LiveTranscriptForm : Form
         MeetingSession session,
         IMeetingRepository repository,
         ILogger<LiveTranscriptForm> logger,
-        TranscriptDisplayMode displayMode)
+        TranscriptDisplayMode displayMode,
+        ActiveOptions options)
     {
+        this.options = options;
         this.displayMode = displayMode;
         this.feed = feed;
         this.session = session;
@@ -56,8 +63,49 @@ public sealed class LiveTranscriptForm : Form
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(8, 0, 8, 0),
         };
+        optionsLine = new Label
+        {
+            Dock = DockStyle.Top,
+            Height = 44,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(8, 0, 8, 0),
+            BackColor = SystemColors.Info,
+            ForeColor = SystemColors.InfoText,
+        };
+        hearingLine = new Label
+        {
+            Dock = DockStyle.Bottom,
+            Height = 26,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(8, 0, 8, 0),
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+        };
+        ShowHearing();
         Controls.Add(transcript);
+        Controls.Add(optionsLine);
+        Controls.Add(hearingLine);
         Controls.Add(statusLine);
+    }
+
+    /// <summary>The "listening" indicator: green while the microphone or the system sound carried sound in the last moment.</summary>
+    private void ShowHearing()
+    {
+        var capturing = feed.Status.State == CaptureState.Capturing;
+        var window = TimeSpan.FromMilliseconds(1200);
+        var me = capturing && feed.IsHearing(AudioSource.Me, window);
+        var system = capturing && feed.IsHearing(AudioSource.System, window);
+
+        if (me || system)
+        {
+            var origin = me && system ? "microfone e som do computador" : me ? "microfone" : "som do computador";
+            hearingLine.Text = $"● Estou ouvindo ({origin})";
+            hearingLine.ForeColor = Color.ForestGreen;
+        }
+        else
+        {
+            hearingLine.Text = capturing ? "○ Sem som no momento" : "○ Captura parada";
+            hearingLine.ForeColor = SystemColors.GrayText;
+        }
     }
 
     protected override void OnLoad(EventArgs e)
@@ -68,10 +116,23 @@ public sealed class LiveTranscriptForm : Form
         feed.QuestionAdded += OnQuestionAdded;
         feed.StatusChanged += OnStatusChanged;
         ApplyStatus(feed.Status);
+        // The general settings can change while the window is open, so refresh the options line now and then.
+        optionsTimer.Tick += (_, _) => RefreshOptions();
+        optionsTimer.Start();
+        RefreshOptions();
+        hearingTimer.Tick += (_, _) => ShowHearing();
+        hearingTimer.Start();
     }
+
+    private void RefreshOptions() =>
+        optionsLine.Text = options.Describe(view?.SpeechCount ?? 0, view?.ImprovedCount ?? 0);
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        optionsTimer.Stop();
+        optionsTimer.Dispose();
+        hearingTimer.Stop();
+        hearingTimer.Dispose();
         feed.SegmentAdded -= OnSegmentAdded;
         feed.SegmentImproved -= OnSegmentImproved;
         feed.QuestionAdded -= OnQuestionAdded;
@@ -87,6 +148,7 @@ public sealed class LiveTranscriptForm : Form
             if (view is not null && segment.MeetingId == viewMeetingId)
             {
                 Render(view.Add(segment));
+                RefreshOptions();
             }
         });
 
@@ -96,6 +158,7 @@ public sealed class LiveTranscriptForm : Form
             if (view is not null && segment.MeetingId == viewMeetingId && view.Upgrade(segment))
             {
                 Redraw(view);
+                RefreshOptions();
             }
         });
 

@@ -15,10 +15,14 @@ public sealed record SuggestionInterval
     public TimeSpan Value { get; }
     public bool WasCorrected { get; }
 
+    public const int MinSeconds = MinimumSeconds;
+    public const int MaxSeconds = MaximumSeconds;
+
+    public static bool IsValidSeconds(int seconds) => seconds is >= MinimumSeconds and <= MaximumSeconds;
+
     public static SuggestionInterval FromSeconds(int seconds)
     {
-        var isValid = seconds is >= MinimumSeconds and <= MaximumSeconds;
-        return isValid
+        return IsValidSeconds(seconds)
             ? new SuggestionInterval(TimeSpan.FromSeconds(seconds), wasCorrected: false)
             : new SuggestionInterval(TimeSpan.FromSeconds(DefaultSeconds), wasCorrected: true);
     }

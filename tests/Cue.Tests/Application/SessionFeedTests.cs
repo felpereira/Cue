@@ -10,6 +10,29 @@ public class SessionFeedTests
         new(Guid.NewGuid(), AudioSource.Me, TimeSpan.FromSeconds(5), text);
 
     [Fact]
+    public void HearingIsPerSourceAndFalseUntilSoundArrives()
+    {
+        var feed = new SessionFeed();
+        var window = TimeSpan.FromSeconds(5);
+
+        Assert.False(feed.IsHearing(AudioSource.Me, window));
+
+        feed.NoteSound(AudioSource.Me);
+
+        Assert.True(feed.IsHearing(AudioSource.Me, window));
+        Assert.False(feed.IsHearing(AudioSource.System, window));
+        Assert.False(feed.IsHearing(AudioSource.Me, TimeSpan.Zero - TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
+    public void OnlyLoudChunksCountAsSound()
+    {
+        Assert.False(Cue.Application.Audio.UtteranceSegmenter.HasSound(new short[320]));
+        Assert.False(Cue.Application.Audio.UtteranceSegmenter.HasSound([]));
+        Assert.True(Cue.Application.Audio.UtteranceSegmenter.HasSound(Enumerable.Repeat((short)3000, 320).ToArray()));
+    }
+
+    [Fact]
     public void ThrowingSubscriberDoesNotAffectPublisherOrOthers()
     {
         var logger = new ListLogger<SessionFeed>();

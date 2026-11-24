@@ -12,6 +12,23 @@ public sealed class UtteranceSegmenter
     private const int MinVoicedFrames = 5;
     private const double VoicedRmsThreshold = 500;
 
+    /// <summary>True when the chunk is loud enough to count as speech or sound, by the same rule that starts an utterance.</summary>
+    public static bool HasSound(ReadOnlySpan<short> samples)
+    {
+        if (samples.IsEmpty)
+        {
+            return false;
+        }
+
+        double sum = 0;
+        foreach (var sample in samples)
+        {
+            sum += (double)sample * sample;
+        }
+
+        return Math.Sqrt(sum / samples.Length) >= VoicedRmsThreshold;
+    }
+
     private readonly List<short> pending = new();
     private readonly List<short> utterance = new();
     private long consumedSamples;

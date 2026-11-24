@@ -28,6 +28,12 @@ public sealed class LiveTranscriptView
 
     public IReadOnlyList<ViewLine> Lines => lines;
 
+    /// <summary>How many utterances this view knows, shown or hidden.</summary>
+    public int SpeechCount => speech.Count;
+
+    /// <summary>How many of them the LLM already improved.</summary>
+    public int ImprovedCount => speech.Values.Count(entry => entry.Improved);
+
     /// <summary>Adds the stored segments and questions to the lines already received.</summary>
     public void Load(IReadOnlyList<TranscriptSegment> segments, IReadOnlyList<SuggestedQuestion> questions)
     {
@@ -154,6 +160,11 @@ public sealed class LiveTranscriptView
         if (status.State == CaptureState.ModelMissing)
         {
             return "Modelo de transcrição ausente";
+        }
+
+        if (status.State == CaptureState.NotReady)
+        {
+            return $"Captura não iniciada: {status.Warning}";
         }
 
         if (status.State == CaptureState.Stopped)

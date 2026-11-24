@@ -65,7 +65,7 @@ public sealed class SummaryService : ISummaryGenerator
             var raw = await llm.CompleteAsync(PromptFor(PromptKind.Summary), material, cancellationToken);
             var sections = ParseSections(raw);
             var texts = questions.OrderBy(q => q.ShownAt).Select(q => q.Text).ToList();
-            return (SummaryMarkdown.Compose(sections, texts), false);
+            return (SummaryMarkdown.Compose(sections, texts, segments), false);
         }
         catch (LlmUnavailableException exception)
         {

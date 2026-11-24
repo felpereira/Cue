@@ -1,6 +1,7 @@
 using Cue.Application;
 using Cue.Application.Ports;
 using Cue.Domain;
+using Cue.Infrastructure.Models;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -14,6 +15,7 @@ public sealed class SuggestionWorker : BackgroundService
     private readonly SuggestionInterval interval;
     private readonly IClock clock;
     private readonly ILogger<SuggestionWorker> logger;
+    private readonly GeneralSettings? settings;
     private Guid lastMeetingId;
     private DateTimeOffset lastRunAt;
 
@@ -22,8 +24,10 @@ public sealed class SuggestionWorker : BackgroundService
         SuggestionCycle cycle,
         SuggestionInterval interval,
         IClock clock,
-        ILogger<SuggestionWorker> logger)
+        ILogger<SuggestionWorker> logger,
+        GeneralSettings? settings = null)
     {
+        this.settings = settings;
         this.session = session;
         this.cycle = cycle;
         this.interval = interval;
@@ -45,7 +49,15 @@ public sealed class SuggestionWorker : BackgroundService
             lastRunAt = meeting.StartedAt ?? clock.UtcNow;
         }
 
-        if (clock.UtcNow - lastRunAt < interval.Value)
+        // Record-only mode: no questions. Turning it back on starts a fresh interval instead of firing at once.
+        if (settings is { QuestionsEnabled: false })
+        {
+            lastRunAt = clock.UtcNow;
+            return;
+        }
+
+        var wait = settings?.IntervalSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : interval.Value;
+        if (clock.UtcNow - lastRunAt < wait)
         {
             return;
         }

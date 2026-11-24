@@ -27,6 +27,7 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
     private readonly SessionFeed? feed;
     private readonly ILlmHealthCheck? llmCheck;
     private readonly SegmentImprover? improver;
+    private readonly IReadOnlyList<IReadinessCheck> readinessChecks;
     private readonly object statusLock = new();
     private readonly HashSet<AudioSource> activeSources = new();
     private readonly HashSet<AudioSource> failedSources = new();
@@ -48,8 +49,10 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
         ILogger<TranscriptionPipeline> pipelineLogger,
         SessionFeed? feed = null,
         ILlmHealthCheck? llmCheck = null,
-        SegmentImprover? improver = null)
+        SegmentImprover? improver = null,
+        IReadOnlyList<IReadinessCheck>? readinessChecks = null)
     {
+        this.readinessChecks = readinessChecks ?? [];
         this.improver = improver;
         this.feed = feed;
         this.llmCheck = llmCheck;
@@ -71,7 +74,8 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
     /// <summary>Cancelled as soon as the session starts closing, so background work can stop before the summary reads the data.</summary>
     public CancellationToken SessionToken => sessionCancellation?.Token ?? CancellationToken.None;
 
-    public async Task StartAsync(CancellationToken cancellationToken)
+    /// <summary>Starts the capture. Returns the problems that kept it from starting; an empty list means it started.</summary>
+    public async Task<IReadOnlyList<string>> StartAsync(CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken);
         try
@@ -79,7 +83,7 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
             if (IsActive)
             {
                 logger.LogInformation("Start ignored: a session is already active.");
-                return;
+                return [];
             }
 
             if (!transcriber.IsAvailable)
@@ -87,15 +91,20 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
                 logger.LogError("Transcription model is missing; capture not started.");
                 notifier.Notify("Cue", "Modelo de transcrição ausente");
                 feed?.PublishStatus(CaptureStatus.ModelMissing);
-                return;
+                return ["Modelo de transcrição ausente"];
             }
 
-            var llmProblem = await CheckLlmAsync(cancellationToken);
-            await OpenSessionAsync(cancellationToken);
-            if (llmProblem is not null && IsActive)
+            var problems = await CheckReadinessAsync(cancellationToken);
+            if (problems.Count > 0)
             {
-                feed?.PublishWarning(llmProblem);
+                logger.LogError("Capture not started: {Problems}.", string.Join("; ", problems));
+                notifier.Notify("Cue", "Captura não iniciada: " + string.Join("; ", problems));
+                feed?.PublishStatus(CaptureStatus.NotReady(problems));
+                return problems;
             }
+
+            await OpenSessionAsync(cancellationToken);
+            return IsActive ? [] : ["Nenhuma origem de áudio pôde ser iniciada"];
         }
         finally
         {
@@ -136,34 +145,54 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
         gate.Dispose();
     }
 
-    /// <summary>Tests the LLM before capture starts. A problem is reported and capture goes on without it.</summary>
-    private async Task<string?> CheckLlmAsync(CancellationToken cancellationToken)
+    /// <summary>Runs every check before the capture opens. Any problem keeps the capture from starting.</summary>
+    private async Task<IReadOnlyList<string>> CheckReadinessAsync(CancellationToken cancellationToken)
     {
-        if (llmCheck is null)
+        var problems = new List<string>();
+        foreach (var check in readinessChecks)
         {
-            return null;
+            problems.AddRange(await RunAsync(() => check.CheckAsync(cancellationToken), "A readiness check", cancellationToken));
         }
 
-        string? problem;
+        if (llmCheck is not null)
+        {
+            var llmProblem = await CheckLlmAsync(cancellationToken);
+            if (llmProblem is not null)
+            {
+                problems.Add(llmProblem);
+            }
+        }
+
+        return problems;
+    }
+
+    private async Task<IReadOnlyList<string>> RunAsync(
+        Func<Task<IReadOnlyList<string>>> check, string name, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await check();
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "{Check} failed unexpectedly.", name);
+            return ["Não foi possível verificar o ambiente"];
+        }
+    }
+
+    private async Task<string?> CheckLlmAsync(CancellationToken cancellationToken)
+    {
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
-            problem = await llmCheck.CheckAsync(timeout.Token);
+            return await llmCheck!.CheckAsync(timeout.Token);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning(exception, "The LLM check failed unexpectedly.");
-            problem = "Não foi possível testar o Ollama";
+            return "Não foi possível testar o Ollama";
         }
-
-        if (problem is not null)
-        {
-            logger.LogWarning("LLM check failed: {Problem}. Capture starts without questions and summary.", problem);
-            notifier.Notify("Cue", $"{problem}. A captura segue sem perguntas e resumo.");
-        }
-
-        return problem;
     }
 
     private async Task OpenSessionAsync(CancellationToken cancellationToken)
@@ -209,7 +238,7 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
     {
         var segmenter = new UtteranceSegmenter();
         Action<Exception> failureHandler = exception => OnSourceFailed(source.Source, exception);
-        var handlers = new RunningSource(source, segmenter, target, clock, startedAt, failureHandler);
+        var handlers = new RunningSource(source, segmenter, target, clock, startedAt, failureHandler, feed);
         try
         {
             source.PcmAvailable += handlers.OnPcm;
@@ -331,6 +360,7 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
         private readonly IClock clock;
         private readonly DateTimeOffset startedAt;
         private readonly Action<Exception> failureHandler;
+        private readonly SessionFeed? feed;
 
         public RunningSource(
             IAudioCaptureSource source,
@@ -338,8 +368,10 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
             TranscriptionPipeline target,
             IClock clock,
             DateTimeOffset startedAt,
-            Action<Exception> failureHandler)
+            Action<Exception> failureHandler,
+            SessionFeed? feed)
         {
+            this.feed = feed;
             this.source = source;
             this.segmenter = segmenter;
             this.target = target;
@@ -350,6 +382,11 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
 
         public void OnPcm(ReadOnlyMemory<short> pcm)
         {
+            if (UtteranceSegmenter.HasSound(pcm.Span))
+            {
+                feed?.NoteSound(source.Source);
+            }
+
             foreach (var utterance in segmenter.Push(pcm, clock.UtcNow - startedAt))
             {
                 target.Enqueue(source.Source, utterance);

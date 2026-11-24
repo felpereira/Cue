@@ -2,6 +2,7 @@ using Cue.Application;
 using Cue.Application.Ports;
 using Cue.Domain;
 using Cue.Host;
+using Cue.Infrastructure.Models;
 using Cue.Tests.Application;
 using Microsoft.Extensions.Logging;
 
@@ -24,7 +25,7 @@ public class SuggestionWorkerTests
         public ListLogger<SuggestionWorker> Logger { get; } = new();
         public FakeClock Clock { get; } = new();
 
-        public Rig()
+        public Rig(GeneralSettings? settings = null)
         {
             Session = new MeetingSession(
                 [new FakeCaptureSource(AudioSource.Me), new FakeCaptureSource(AudioSource.System)],
@@ -37,7 +38,7 @@ public class SuggestionWorkerTests
                 new ListLogger<MeetingSession>(),
                 new ListLogger<TranscriptionPipeline>());
             var cycle = new SuggestionCycle(Llm, Repository, Notifier, new FakeClock(), new ListLogger<SuggestionCycle>());
-            Worker = new SuggestionWorker(Session, cycle, SuggestionInterval.FromSeconds(420), Clock, Logger);
+            Worker = new SuggestionWorker(Session, cycle, SuggestionInterval.FromSeconds(420), Clock, Logger, settings);
         }
     }
 
@@ -97,6 +98,46 @@ public class SuggestionWorkerTests
         rig.Clock.UtcNow = start.AddMinutes(14);
         await rig.Worker.TickAsync(CancellationToken.None);
         Assert.Equal(2, rig.Llm.Requests.Count);
+    }
+
+    private static GeneralSettings Saved(bool questionsEnabled, int seconds)
+    {
+        var settings = new GeneralSettings(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "general.json"));
+        settings.Save(questionsEnabled, seconds);
+        return settings;
+    }
+
+    [Fact]
+    public async Task RecordOnlyModeNeverGeneratesQuestions()
+    {
+        var rig = new Rig(Saved(questionsEnabled: false, seconds: 30));
+        await rig.Session.StartAsync(CancellationToken.None);
+        rig.Repository.Segments.Add(
+            new TranscriptSegment(rig.Session.Current!.Id, AudioSource.System, TimeSpan.FromSeconds(3), "texto", isImproved: true));
+
+        rig.Clock.UtcNow = rig.Clock.UtcNow.AddHours(1);
+        await rig.Worker.TickAsync(CancellationToken.None);
+
+        Assert.Empty(rig.Llm.Requests);
+        Assert.Empty(rig.Notifier.QuestionToasts);
+    }
+
+    [Fact]
+    public async Task TheSavedIntervalReplacesTheConfiguredOne()
+    {
+        var rig = new Rig(Saved(questionsEnabled: true, seconds: 60));
+        await rig.Session.StartAsync(CancellationToken.None);
+        rig.Repository.Segments.Add(
+            new TranscriptSegment(rig.Session.Current!.Id, AudioSource.System, TimeSpan.FromSeconds(3), "texto", isImproved: true));
+        var start = rig.Clock.UtcNow;
+
+        rig.Clock.UtcNow = start.AddSeconds(59);
+        await rig.Worker.TickAsync(CancellationToken.None);
+        Assert.Empty(rig.Llm.Requests);
+
+        rig.Clock.UtcNow = start.AddSeconds(60);
+        await rig.Worker.TickAsync(CancellationToken.None);
+        Assert.Single(rig.Llm.Requests);
     }
 
     private sealed class HangingLlm : ILlmClient

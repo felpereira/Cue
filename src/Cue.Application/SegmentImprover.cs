@@ -6,7 +6,7 @@ namespace Cue.Application;
 /// <summary>Asks the LLM to fix the writing of one transcribed utterance. It never throws: a failure means "not improved".</summary>
 public sealed class SegmentImprover
 {
-    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
 
     private readonly ILlmClient llm;
     private readonly ILogger<SegmentImprover> logger;

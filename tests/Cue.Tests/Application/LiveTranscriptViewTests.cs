@@ -236,9 +236,36 @@ public class LiveTranscriptViewTests
         Assert.Equal("Modelo de transcrição ausente", LiveTranscriptView.Describe(CaptureStatus.ModelMissing));
 
     [Fact]
+    public void DescribesNotReady() =>
+        Assert.Equal(
+            "Captura não iniciada: Sem microfone",
+            LiveTranscriptView.Describe(CaptureStatus.NotReady(["Sem microfone"])));
+
+    [Fact]
     public void DescribesTranscriptionWarning() =>
         Assert.Equal(
             "Capturando: Me, System | Aviso: Falha ao transcrever System",
             LiveTranscriptView.Describe(
                 Capturing([AudioSource.Me, AudioSource.System], [], "Falha ao transcrever System")));
+}
+
+public class LiveTranscriptViewCountsTests
+{
+    [Fact]
+    public void CountsSpeechAndImprovedSpeech()
+    {
+        var view = new LiveTranscriptView(DateTimeOffset.UtcNow);
+        var meeting = Guid.NewGuid();
+        var first = new TranscriptSegment(meeting, AudioSource.System, TimeSpan.FromSeconds(1), "um", isImproved: false);
+        var second = new TranscriptSegment(meeting, AudioSource.System, TimeSpan.FromSeconds(5), "dois", isImproved: false);
+        view.Add(first);
+        view.Add(second);
+
+        Assert.Equal(2, view.SpeechCount);
+        Assert.Equal(0, view.ImprovedCount);
+
+        view.Upgrade(new TranscriptSegment(meeting, AudioSource.System, TimeSpan.FromSeconds(1), "Um.", isImproved: true));
+
+        Assert.Equal(1, view.ImprovedCount);
+    }
 }

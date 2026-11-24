@@ -8,8 +8,9 @@ namespace Cue.Infrastructure.Audio;
 /// <summary>Creates the two WASAPI sources. Device access happens on Start, never at creation.</summary>
 public static class CaptureSources
 {
-    public static IAudioCaptureSource CreateMicrophone() =>
-        new DeferredCaptureSource(AudioSource.Me, () => new NAudioCaptureSource(AudioSource.Me, new WasapiCapture()));
+    public static IAudioCaptureSource CreateMicrophone(MicrophoneSettings settings) =>
+        new DeferredCaptureSource(AudioSource.Me, () =>
+            new NAudioCaptureSource(AudioSource.Me, new WasapiCapture(AudioDevices.OpenMicrophone(settings.DeviceId))));
 
     public static IAudioCaptureSource CreateLoopback() =>
         new DeferredCaptureSource(AudioSource.System, () => new NAudioCaptureSource(AudioSource.System, new WasapiLoopbackCapture()));

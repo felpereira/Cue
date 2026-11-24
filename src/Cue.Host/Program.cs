@@ -4,9 +4,11 @@ using Cue.Domain;
 using Cue.Host;
 using Cue.Infrastructure;
 using Cue.Infrastructure.Audio;
+using Cue.Infrastructure.Contexts;
 using Cue.Infrastructure.Files;
 using Cue.Infrastructure.Llm;
 using Cue.Infrastructure.Logging;
+using Cue.Infrastructure.Models;
 using Cue.Infrastructure.Notifications;
 using Cue.Infrastructure.Persistence;
 using Cue.Infrastructure.Prompts;
@@ -43,13 +45,33 @@ services.AddSingleton<IMeetingRepository>(_ =>
     Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
     return new SqliteMeetingRepository($"Data Source={databasePath}");
 });
+var modelSettings = new ModelSettings(ReadPath("Models:SettingsPath"));
+services.AddSingleton(modelSettings);
+services.AddSingleton(new FolderShortcuts(ReadPath("Output:Directory"), ReadPath("Prompts:Directory"), ReadPath("Models:Directory")));
+
+// A profile saved on the models screen wins over appsettings.json.
+string WhisperModelPath() =>
+    ModelCatalog.FindWhisper(modelSettings.Whisper) is { } profile
+        ? Path.Combine(ReadPath("Models:Directory"), profile.FileName)
+        : ReadPath("Whisper:ModelPath");
+
+string LlmModelName() =>
+    ModelCatalog.FindLlm(modelSettings.Llm)?.OllamaModel ?? builder.Configuration["Llm:Model"] ?? "llama3.1:8b";
+
+// What this run loads. The models screen can save something else, which only applies after a restart.
+var startupWhisperFile = Path.GetFileName(WhisperModelPath());
+var startupLlmModel = LlmModelName();
+
 services.AddSingleton<ITranscriber>(provider =>
-    new WhisperTranscriber(ReadPath("Whisper:ModelPath"), provider.GetRequiredService<ILogger<WhisperTranscriber>>()));
+    new WhisperTranscriber(
+        WhisperModelPath(),
+        provider.GetRequiredService<ILogger<WhisperTranscriber>>(),
+        () => provider.GetRequiredService<MeetingContexts>().ReadVocabulary(provider.GetRequiredService<GeneralSettings>().ContextId)));
 services.AddSingleton<ILlmClient>(provider =>
 {
     try
     {
-        return new OllamaClient(new Uri(builder.Configuration["Llm:Endpoint"] ?? string.Empty), builder.Configuration["Llm:Model"] ?? "llama3.1:8b");
+        return new OllamaClient(new Uri(builder.Configuration["Llm:Endpoint"] ?? string.Empty), LlmModelName());
     }
     catch (Exception exception) when (exception is ArgumentException or UriFormatException)
     {
@@ -59,8 +81,14 @@ services.AddSingleton<ILlmClient>(provider =>
     }
 });
 services.AddSingleton<ILlmHealthCheck>(provider => (ILlmHealthCheck)provider.GetRequiredService<ILlmClient>());
-services.AddSingleton<IPromptProvider>(provider =>
+services.AddSingleton(provider =>
     new MarkdownPromptProvider(ReadPath("Prompts:Directory"), provider.GetRequiredService<ILogger<MarkdownPromptProvider>>()));
+services.AddSingleton(_ => new MeetingContexts(ReadPath("Contexts:Directory")));
+// Every prompt the LLM receives carries the meeting context chosen in the tray menu.
+services.AddSingleton<IPromptProvider>(provider => new ContextualPromptProvider(
+    provider.GetRequiredService<MarkdownPromptProvider>(),
+    provider.GetRequiredService<MeetingContexts>(),
+    provider.GetRequiredService<GeneralSettings>()));
 services.AddSingleton<ISummaryFileWriter>(_ => new MarkdownFileWriter(ReadPath("Output:Directory")));
 services.AddSingleton<TrayHost>();
 services.AddSingleton<ICaptureIndicator>(provider => provider.GetRequiredService<TrayHost>());
@@ -68,6 +96,7 @@ services.AddHostedService(provider => provider.GetRequiredService<TrayHost>());
 services.AddSingleton<SummaryService>();
 services.AddSingleton<ISummaryGenerator>(provider => provider.GetRequiredService<SummaryService>());
 services.AddSingleton<SuggestionCycle>();
+services.AddSingleton(new GeneralSettings(ReadPath("General:SettingsPath")));
 services.AddSingleton(provider =>
 {
     var interval = SuggestionInterval.FromSeconds(int.TryParse(builder.Configuration["Suggestions:IntervalSeconds"], out var seconds) ? seconds : 0);
@@ -79,8 +108,15 @@ services.AddSingleton(provider =>
 
     return interval;
 });
-services.AddSingleton<IReadOnlyList<IAudioCaptureSource>>(
-    _ => [CaptureSources.CreateMicrophone(), CaptureSources.CreateLoopback()]);
+services.AddSingleton(_ => new MicrophoneSettings(ReadPath("Audio:MicrophoneSettingsPath")));
+services.AddSingleton<IReadOnlyList<IAudioCaptureSource>>(provider =>
+    [CaptureSources.CreateMicrophone(provider.GetRequiredService<MicrophoneSettings>()), CaptureSources.CreateLoopback()]);
+services.AddSingleton<IReadOnlyList<IReadinessCheck>>(provider =>
+[
+    new AudioDeviceCheck(provider.GetRequiredService<MicrophoneSettings>()),
+    new WhisperLanguageCheck(WhisperModelPath()),
+    new PromptLanguageCheck(provider.GetRequiredService<MarkdownPromptProvider>()),
+]);
 services.AddSingleton(provider =>
 {
     var mode = TranscriptDisplay.Parse(builder.Configuration["LiveWindow:Display"], out var isInvalid);
@@ -92,6 +128,15 @@ services.AddSingleton(provider =>
 
     return new LiveWindowOptions(mode);
 });
+services.AddSingleton(provider => new ActiveOptions(
+    startupWhisperFile,
+    startupLlmModel,
+    () => (Path.GetFileName(WhisperModelPath()), LlmModelName()),
+    provider.GetRequiredService<GeneralSettings>(),
+    (int)provider.GetRequiredService<SuggestionInterval>().Value.TotalSeconds,
+    provider.GetRequiredService<LiveWindowOptions>().Display,
+    () => provider.GetRequiredService<MeetingContexts>().List()
+        .FirstOrDefault(c => c.Id == provider.GetRequiredService<GeneralSettings>().ContextId)?.Title));
 services.AddSingleton<SegmentImprover>();
 services.AddSingleton<SessionFeed>();
 services.AddSingleton<MeetingSession>();

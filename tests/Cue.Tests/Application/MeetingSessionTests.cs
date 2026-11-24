@@ -40,6 +40,23 @@ public class MeetingSessionTests
         }
     }
 
+    private sealed class FakeReadiness : IReadinessCheck
+    {
+        private readonly string[] problems;
+        private readonly Exception? failure;
+
+        public FakeReadiness(params string[] problems) => this.problems = problems;
+
+        public FakeReadiness(Exception failure)
+        {
+            problems = [];
+            this.failure = failure;
+        }
+
+        public Task<IReadOnlyList<string>> CheckAsync(CancellationToken cancellationToken) =>
+            failure is null ? Task.FromResult<IReadOnlyList<string>>(problems) : throw failure;
+    }
+
     private sealed class Rig
     {
         public FakeCaptureSource Me { get; } = new(AudioSource.Me);
@@ -53,7 +70,7 @@ public class MeetingSessionTests
         public List<CaptureStatus> Statuses { get; } = new();
         public MeetingSession Session { get; private set; } = null!;
 
-        public static Rig Create(bool transcriberAvailable = true, Action<Rig>? configure = null, Func<Rig, ILlmHealthCheck>? llmCheck = null, Func<Rig, SegmentImprover>? improver = null)
+        public static Rig Create(bool transcriberAvailable = true, Action<Rig>? configure = null, Func<Rig, ILlmHealthCheck>? llmCheck = null, Func<Rig, SegmentImprover>? improver = null, IReadOnlyList<IReadinessCheck>? readiness = null)
         {
             var rig = new Rig();
             configure?.Invoke(rig);
@@ -70,7 +87,8 @@ public class MeetingSessionTests
                 new ListLogger<TranscriptionPipeline>(),
                 rig.Feed,
                 llmCheck?.Invoke(rig),
-                improver?.Invoke(rig));
+                improver?.Invoke(rig),
+                readiness);
             return rig;
         }
     }
@@ -288,19 +306,55 @@ public class MeetingSessionTests
     }
 
     [Fact]
-    public async Task LlmCheckFailureWarnsAndStillCaptures()
+    public async Task LlmCheckFailureBlocksTheCaptureAndReportsTheError()
     {
         var rig = Rig.Create(llmCheck: _ => new FakeLlmCheck("O Ollama não respondeu em localhost"));
 
-        await rig.Session.StartAsync(CancellationToken.None);
+        var problems = await rig.Session.StartAsync(CancellationToken.None);
 
-        Assert.True(rig.Session.IsActive);
-        Assert.True(rig.Me.Started);
+        Assert.Equal(["O Ollama não respondeu em localhost"], problems);
+        Assert.False(rig.Session.IsActive);
+        Assert.False(rig.Me.Started);
         Assert.Contains(
             rig.Notifier.Notifications,
-            n => n.Message == "O Ollama não respondeu em localhost. A captura segue sem perguntas e resumo.");
-        Assert.Contains(rig.Logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("LLM check failed"));
+            n => n.Message == "Captura não iniciada: O Ollama não respondeu em localhost");
+        Assert.Equal(CaptureState.NotReady, rig.Feed.Status.State);
         Assert.Equal("O Ollama não respondeu em localhost", rig.Feed.Status.Warning);
+        Assert.Empty(rig.Repository.Meetings);
+    }
+
+    [Fact]
+    public async Task ReadinessProblemsAreAllReportedAndBlockTheCapture()
+    {
+        var rig = Rig.Create(readiness: [new FakeReadiness("Nenhum microfone ativo"), new FakeReadiness("Modelo só em inglês")]);
+
+        var problems = await rig.Session.StartAsync(CancellationToken.None);
+
+        Assert.Equal(["Nenhum microfone ativo", "Modelo só em inglês"], problems);
+        Assert.False(rig.Me.Started);
+        Assert.Equal("Captura não iniciada: Nenhum microfone ativo; Modelo só em inglês", LiveTranscriptView.Describe(rig.Feed.Status));
+    }
+
+    [Fact]
+    public async Task ACheckThatThrowsBlocksTheCapture()
+    {
+        var rig = Rig.Create(readiness: [new FakeReadiness(new InvalidOperationException("boom"))]);
+
+        var problems = await rig.Session.StartAsync(CancellationToken.None);
+
+        Assert.Single(problems);
+        Assert.False(rig.Session.IsActive);
+    }
+
+    [Fact]
+    public async Task PassingChecksLetTheCaptureStart()
+    {
+        var rig = Rig.Create(readiness: [new FakeReadiness()]);
+
+        var problems = await rig.Session.StartAsync(CancellationToken.None);
+
+        Assert.Empty(problems);
+        Assert.True(rig.Session.IsActive);
     }
 
     [Fact]

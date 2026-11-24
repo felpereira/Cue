@@ -13,7 +13,8 @@ public static class SummaryMarkdown
 {
     public const string OfflineNotice = "Resumo indisponível: LLM offline";
 
-    public static string Compose(SummarySections sections, IReadOnlyList<string> suggestedQuestions)
+    /// <param name="transcript">All segments of the meeting. When given, the full transcript is appended at the end, with the improved text only.</param>
+    public static string Compose(SummarySections sections, IReadOnlyList<string> suggestedQuestions, IReadOnlyList<TranscriptSegment>? transcript = null)
     {
         var builder = new StringBuilder();
         AppendSection(builder, "Contexto", sections.Context);
@@ -22,7 +23,26 @@ public static class SummaryMarkdown
         AppendSection(builder, "Dúvidas em aberto", sections.OpenQuestions);
         AppendSection(builder, "Termos explicados", sections.ExplainedTerms);
         AppendSection(builder, "Perguntas sugeridas", string.Join(Environment.NewLine, suggestedQuestions.Select(q => $"- {q}")));
+        if (transcript is { Count: > 0 })
+        {
+            AppendSection(builder, "Transcrição completa (melhorada)", ImprovedTranscript(transcript));
+        }
+
         return builder.ToString().TrimEnd();
+    }
+
+    private static string ImprovedTranscript(IReadOnlyList<TranscriptSegment> segments)
+    {
+        var improved = segments.Where(s => s.IsImproved).OrderBy(s => s.StartOffset).ToList();
+        var lines = improved.Select(s => $"[{s.StartOffset.ToString(@"hh\:mm\:ss")} {s.Source}] {s.Text}").ToList();
+        var left = segments.Count - improved.Count;
+        if (left > 0)
+        {
+            lines.Add(string.Empty);
+            lines.Add($"> {left} fala(s) não puderam ser melhoradas e ficaram fora desta transcrição.");
+        }
+
+        return lines.Count == 0 ? "-" : string.Join(Environment.NewLine, lines);
     }
 
     public static string ComposeFallback(IReadOnlyList<TranscriptSegment> segments)

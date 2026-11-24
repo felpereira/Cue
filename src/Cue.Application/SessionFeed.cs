@@ -22,6 +22,19 @@ public sealed class SessionFeed
     /// <summary>The last published status, so a window opened later knows where the capture stands.</summary>
     public CaptureStatus Status { get; private set; } = CaptureStatus.Stopped;
 
+    private readonly long[] lastSoundTicks = [-1, -1];
+
+    /// <summary>Called from the audio thread when a chunk carries sound. Keeps only a timestamp, never audio.</summary>
+    public void NoteSound(AudioSource source) =>
+        Volatile.Write(ref lastSoundTicks[(int)source], Environment.TickCount64);
+
+    /// <summary>True when the source had sound within the last <paramref name="window"/>.</summary>
+    public bool IsHearing(AudioSource source, TimeSpan window)
+    {
+        var last = Volatile.Read(ref lastSoundTicks[(int)source]);
+        return last >= 0 && Environment.TickCount64 - last <= window.TotalMilliseconds;
+    }
+
     public void PublishSegment(TranscriptSegment segment) => Raise(SegmentAdded, segment);
 
     public void PublishSegmentImproved(TranscriptSegment segment) => Raise(SegmentImproved, segment);

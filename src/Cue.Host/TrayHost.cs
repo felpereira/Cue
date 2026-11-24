@@ -2,6 +2,11 @@ using System.Drawing;
 using System.Windows.Forms;
 using Cue.Application;
 using Cue.Application.Ports;
+using Cue.Domain;
+using Cue.Infrastructure.Audio;
+using Cue.Infrastructure.Contexts;
+using Cue.Infrastructure.Models;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -98,9 +103,20 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
         startItem = new ToolStripMenuItem("Iniciar captura", null, (_, _) => Fire(StartCaptureAsync));
         stopItem = new ToolStripMenuItem("Parar captura", null, (_, _) => Fire(StopCaptureAsync)) { Enabled = false };
         var liveItem = new ToolStripMenuItem("Ver transcrição ao vivo", null, (_, _) => ShowLiveTranscript());
+        var micItem = new ToolStripMenuItem("Configurar microfone...", null, (_, _) => ShowMicrophoneSettings());
+        var modelsItem = new ToolStripMenuItem("Configurar modelos...", null, (_, _) => ShowModelSettings());
+        var summariesItem = new ToolStripMenuItem("Abrir pasta dos resumos", null,
+            (_, _) => OpenFolder(services.GetRequiredService<FolderShortcuts>().Summaries));
+        var promptsItem = new ToolStripMenuItem("Abrir pasta dos prompts", null,
+            (_, _) => OpenFolder(services.GetRequiredService<FolderShortcuts>().Prompts));
+        var generalItem = new ToolStripMenuItem("Configurações gerais...", null, (_, _) => ShowGeneralSettings());
+        var contextItem = new ToolStripMenuItem("Contexto da reunião");
+        contextItem.DropDownOpening += (_, _) => FillContextMenu(contextItem);
+        contextItem.DropDownItems.Add(new ToolStripMenuItem("(carregando)") { Enabled = false });
         var exitItem = new ToolStripMenuItem("Sair", null, (_, _) => Fire(ExitAsync));
         var menu = new ContextMenuStrip();
-        menu.Items.AddRange([startItem, stopItem, liveItem, exitItem]);
+        menu.Items.AddRange([startItem, stopItem, liveItem, new ToolStripSeparator(), contextItem, summariesItem, promptsItem,
+            new ToolStripSeparator(), micItem, modelsItem, generalItem, new ToolStripSeparator(), exitItem]);
 
         trayIcon = new NotifyIcon { Icon = idleIcon, Text = "Cue: parado", ContextMenuStrip = menu, Visible = true };
         uiReady.Set();
@@ -149,12 +165,132 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
                 Session,
                 services.GetRequiredService<IMeetingRepository>(),
                 services.GetRequiredService<ILogger<LiveTranscriptForm>>(),
-                services.GetRequiredService<LiveWindowOptions>().Display);
+                services.GetRequiredService<LiveWindowOptions>().Display,
+                services.GetRequiredService<ActiveOptions>());
             liveForm.Show();
         }
         catch (Exception exception)
         {
             logger.LogError(exception, "The live transcript window could not open.");
+        }
+    }
+
+    private void ShowMicrophoneSettings()
+    {
+        try
+        {
+            using var form = new MicrophoneForm(services.GetRequiredService<MicrophoneSettings>(), Session.IsActive);
+            form.ShowDialog();
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "The microphone window could not open.");
+        }
+    }
+
+    /// <summary>Rebuilt at each opening, so a .md file dropped in the folder shows up without restarting.</summary>
+    private void FillContextMenu(ToolStripMenuItem menu)
+    {
+        try
+        {
+            var contexts = services.GetRequiredService<MeetingContexts>();
+            var settings = services.GetRequiredService<GeneralSettings>();
+            var available = contexts.List();
+            var current = available.Any(c => c.Id == settings.ContextId) ? settings.ContextId : null;
+
+            menu.DropDownItems.Clear();
+            menu.DropDownItems.Add(new ToolStripMenuItem("Nenhum", null, (_, _) => ChooseContext(settings, null)) { Checked = current is null });
+            foreach (var context in available)
+            {
+                var id = context.Id;
+                menu.DropDownItems.Add(new ToolStripMenuItem(context.Title, null, (_, _) => ChooseContext(settings, id)) { Checked = id == current });
+            }
+
+            menu.DropDownItems.Add(new ToolStripSeparator());
+            menu.DropDownItems.Add(new ToolStripMenuItem("Novo contexto...", null, (_, _) => CreateContext(contexts)));
+            menu.DropDownItems.Add(new ToolStripMenuItem("Abrir pasta dos contextos", null, (_, _) => OpenFolder(contexts.Folder)));
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "The context menu could not be built.");
+        }
+    }
+
+    private void ChooseContext(GeneralSettings settings, string? id)
+    {
+        try
+        {
+            settings.SaveContext(id);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogError(exception, "The meeting context choice could not be saved.");
+        }
+    }
+
+    private void CreateContext(MeetingContexts contexts)
+    {
+        try
+        {
+            var path = contexts.CreateNew();
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            }
+            catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                // No app is associated with .md files: fall back to Notepad.
+                System.Diagnostics.Process.Start("notepad.exe", $"\"{path}\"");
+            }
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "A new meeting context could not be created.");
+        }
+    }
+
+    private void ShowGeneralSettings()
+    {
+        try
+        {
+            using var form = new GeneralSettingsForm(
+                services.GetRequiredService<GeneralSettings>(),
+                (int)services.GetRequiredService<SuggestionInterval>().Value.TotalSeconds);
+            form.ShowDialog();
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "The general settings window could not open.");
+        }
+    }
+
+    private void ShowModelSettings()
+    {
+        try
+        {
+            using var form = new ModelsForm(
+                services.GetRequiredService<ModelSettings>(),
+                services.GetRequiredService<FolderShortcuts>().Models,
+                new Uri(services.GetRequiredService<IConfiguration>()["Llm:Endpoint"] ?? "http://localhost:11434"),
+                Session.IsActive);
+            form.ShowDialog();
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "The models window could not open.");
+        }
+    }
+
+    private void OpenFolder(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "The folder {Path} could not be opened.", path);
         }
     }
 

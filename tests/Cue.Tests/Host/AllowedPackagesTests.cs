@@ -52,13 +52,16 @@ public class AllowedPackagesTests
     }
 
     [Fact]
-    public void NetworkApisAreUsedOnlyByOllamaClient()
+    public void NetworkApisAreUsedOnlyByTheApprovedFiles()
     {
+        // OllamaClient and OllamaModelTools talk to loopback only (LoopbackGuard). WhisperModelTools is the single
+        // outbound exception: it runs only when the user clicks Baixar and is limited to huggingface.co over https.
+        string[] approved = ["OllamaClient.cs", "OllamaModelTools.cs", "WhisperModelTools.cs"];
         var root = FindRepositoryRoot();
         var forbidden = new[] { "HttpClient", "WebClient", "TcpClient", "UdpClient", "System.Net.Sockets", "WebRequest" };
 
         var offenders = SourceFiles(Path.Combine(root, "src"), "*.cs")
-            .Where(file => Path.GetFileName(file) != "OllamaClient.cs")
+            .Where(file => !approved.Contains(Path.GetFileName(file)))
             .Where(file => forbidden.Any(word => File.ReadAllText(file).Contains(word, StringComparison.Ordinal)))
             .Select(Path.GetFileName)
             .ToList();
