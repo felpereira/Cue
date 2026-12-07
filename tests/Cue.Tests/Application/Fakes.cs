@@ -61,6 +61,26 @@ public sealed class InMemoryRepository : IMeetingRepository
         return Task.CompletedTask;
     }
 
+    public List<QuestionAnswer> Answers { get; } = new();
+
+    public Task AppendAnswerAsync(QuestionAnswer answer, CancellationToken cancellationToken)
+    {
+        lock (Answers)
+        {
+            Answers.Add(answer);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<QuestionAnswer>> ListAnswersAsync(Guid meetingId, CancellationToken cancellationToken)
+    {
+        lock (Answers)
+        {
+            return Task.FromResult<IReadOnlyList<QuestionAnswer>>(Answers.Where(a => a.MeetingId == meetingId).ToList());
+        }
+    }
+
     public Task SaveSummaryAsync(Guid meetingId, MeetingSummary summary, string? filePath, CancellationToken cancellationToken)
     {
         if (ThrowOnSaveSummary)

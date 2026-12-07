@@ -27,6 +27,14 @@ public static class SqliteSchema
           text        TEXT NOT NULL,
           shown_at    TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS answers (
+          id          INTEGER PRIMARY KEY AUTOINCREMENT,
+          meeting_id  TEXT NOT NULL REFERENCES meetings(id),
+          offset_ms   INTEGER NOT NULL,
+          question    TEXT NOT NULL,
+          text        TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_answers_meeting ON answers(meeting_id, offset_ms);
         CREATE INDEX IF NOT EXISTS ix_segments_meeting ON segments(meeting_id, start_offset_ms);
         CREATE INDEX IF NOT EXISTS ix_questions_meeting ON questions(meeting_id, shown_at);
         """;

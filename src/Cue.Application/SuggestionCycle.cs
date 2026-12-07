@@ -149,7 +149,7 @@ public sealed class SuggestionCycle
                 throw new JsonException("No JSON object in the LLM answer.");
             }
 
-            using var document = JsonDocument.Parse(raw[start..(end + 1)]);
+            using var document = JsonDocument.Parse(JsonObjectExtractor.First(raw[start..(end + 1)]));
             return document.RootElement.GetProperty("perguntas")
                 .EnumerateArray()
                 .Select(item => item.GetString() ?? string.Empty)

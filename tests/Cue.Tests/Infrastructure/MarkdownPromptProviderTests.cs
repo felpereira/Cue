@@ -26,7 +26,7 @@ public sealed class MarkdownPromptProviderTests : IDisposable
     {
         var provider = Create();
 
-        foreach (var name in new[] { "perguntas.md", "resumo.md", "notas-parciais.md", "melhoria.md" })
+        foreach (var name in new[] { "perguntas.md", "resumo.md", "notas-parciais.md", "melhoria.md", "resposta.md" })
         {
             Assert.Contains("<!--", File.ReadAllText(Path.Combine(directory, name)));
         }

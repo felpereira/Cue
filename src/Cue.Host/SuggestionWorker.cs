@@ -16,6 +16,7 @@ public sealed class SuggestionWorker : BackgroundService
     private readonly IClock clock;
     private readonly ILogger<SuggestionWorker> logger;
     private readonly GeneralSettings? settings;
+    private readonly QuestionMode? questionMode;
     private Guid lastMeetingId;
     private DateTimeOffset lastRunAt;
 
@@ -25,8 +26,10 @@ public sealed class SuggestionWorker : BackgroundService
         SuggestionInterval interval,
         IClock clock,
         ILogger<SuggestionWorker> logger,
-        GeneralSettings? settings = null)
+        GeneralSettings? settings = null,
+        QuestionMode? questionMode = null)
     {
+        this.questionMode = questionMode;
         this.settings = settings;
         this.session = session;
         this.cycle = cycle;
@@ -49,8 +52,8 @@ public sealed class SuggestionWorker : BackgroundService
             lastRunAt = meeting.StartedAt ?? clock.UtcNow;
         }
 
-        // Record-only mode: no questions. Turning it back on starts a fresh interval instead of firing at once.
-        if (settings is { QuestionsEnabled: false })
+        // Record-only and question mode: no suggestions. Leaving either starts a fresh interval instead of firing at once.
+        if (settings is { QuestionsEnabled: false } || questionMode is { IsOn: true })
         {
             lastRunAt = clock.UtcNow;
             return;
@@ -73,14 +76,15 @@ public sealed class SuggestionWorker : BackgroundService
             return;
         }
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, session.SessionToken);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken, session.SessionToken, questionMode?.BackgroundToken ?? CancellationToken.None);
         try
         {
             await cycle.RunAsync(meeting.Id, linked.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogInformation("Suggestion cycle cancelled because the session is closing.");
+            logger.LogInformation("Suggestion cycle cancelled because the session is closing or question mode started.");
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

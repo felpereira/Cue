@@ -23,6 +23,19 @@ public sealed class SqliteMeetingRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task RoundTripsAnswers()
+    {
+        using var repository = new SqliteMeetingRepository(ConnectionString);
+        var meeting = StartedMeeting();
+        await repository.SaveMeetingAsync(meeting, CancellationToken.None);
+        var answer = new QuestionAnswer(meeting.Id, TimeSpan.FromSeconds(12), "O que é cache?", "É uma cópia rápida.");
+
+        await repository.AppendAnswerAsync(answer, CancellationToken.None);
+
+        Assert.Equal(answer, Assert.Single(await repository.ListAnswersAsync(meeting.Id, CancellationToken.None)));
+    }
+
+    [Fact]
     public async Task RoundTripsMeetingSegmentsQuestions()
     {
         using var repository = new SqliteMeetingRepository(ConnectionString);

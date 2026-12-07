@@ -28,12 +28,22 @@ public static class PromptDefaults
         "Quando houver falas de contexto (anterior e seguinte), use-as só para entender o assunto e os termos; " +
         "corrija apenas a fala indicada. Responda somente com o texto corrigido, sem aspas e sem comentários.";
 
+    // Only the style: what may be said about the participant depends on the question and goes with it (AnswerMessage).
+    private const string Answer =
+        "Você ajuda uma pessoa a responder, em português do Brasil, o que acabaram de perguntar a ela em uma conversa " +
+        "ao vivo. Escreva só a fala pronta para ela ler em voz alta, em primeira pessoa e sem aspas. No máximo 3 frases " +
+        "curtas, até 60 palavras no total, e a primeira já responde. Sem saudação, sem repetir a pergunta, sem listas e " +
+        "sem Markdown.\n" +
+        "A pergunta vem de transcrição automática e pode ter erros: responda à intenção mais provável e nunca comente " +
+        "a pergunta nem a transcrição.";
+
     public static string For(PromptKind kind) => kind switch
     {
         PromptKind.Questions => Questions,
         PromptKind.Summary => Summary,
         PromptKind.PartialNotes => PartialNotes,
         PromptKind.Improvement => Improvement,
+        PromptKind.Answer => Answer,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 }

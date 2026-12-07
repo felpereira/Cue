@@ -17,6 +17,8 @@ public sealed class SessionFeed
 
     public event Action<SuggestedQuestion>? QuestionAdded;
 
+    public event Action<QuestionAnswer>? AnswerAdded;
+
     public event Action<CaptureStatus>? StatusChanged;
 
     /// <summary>The last published status, so a window opened later knows where the capture stands.</summary>
@@ -40,6 +42,8 @@ public sealed class SessionFeed
     public void PublishSegmentImproved(TranscriptSegment segment) => Raise(SegmentImproved, segment);
 
     public void PublishQuestion(SuggestedQuestion question) => Raise(QuestionAdded, question);
+
+    public void PublishAnswer(QuestionAnswer answer) => Raise(AnswerAdded, answer);
 
     public void PublishStatus(CaptureStatus status) => UpdateStatus(_ => status);
 

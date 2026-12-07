@@ -11,6 +11,7 @@ public sealed class PromptLanguageCheck : IReadinessCheck
         (PromptKind.Summary, "resumo.md"),
         (PromptKind.PartialNotes, "notas-parciais.md"),
         (PromptKind.Improvement, "melhoria.md"),
+        (PromptKind.Answer, "resposta.md"),
     ];
 
     private readonly IPromptProvider prompts;

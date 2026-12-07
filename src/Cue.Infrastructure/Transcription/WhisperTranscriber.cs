@@ -5,9 +5,21 @@ using Whisper.net;
 
 namespace Cue.Infrastructure.Transcription;
 
+/// <summary>Speed settings for live questions.</summary>
+/// <param name="Threads">Processor threads used by one transcription.</param>
+/// <param name="FitAudioContext">
+/// Whisper normally processes a 30 s window whatever the length. Sizing it to the audio is several times faster.
+/// </param>
+public sealed record WhisperTuning(int Threads, bool FitAudioContext);
+
 /// <summary>Local Whisper transcription in Brazilian Portuguese. Missing model or runtime means unavailable, never a crash.</summary>
 public sealed class WhisperTranscriber : ITranscriber, IDisposable
 {
+    private const int FullAudioContext = 1500; // 30 s at 50 frames per second
+    private const int AudioContextMargin = 256;
+    private const int SamplesPerContextFrame = 320;
+
+    private readonly WhisperTuning? tuning;
     private readonly SemaphoreSlim processorLock = new(1, 1);
     private readonly string modelPath;
     private readonly ILogger<WhisperTranscriber> logger;
@@ -22,20 +34,32 @@ public sealed class WhisperTranscriber : ITranscriber, IDisposable
     /// The current vocabulary hint (a short list of terms) or null. Whisper uses it as an initial prompt, so names and
     /// acronyms come out spelled right. Read at each utterance: a change applies from the next one.
     /// </param>
-    public WhisperTranscriber(string modelPath, ILogger<WhisperTranscriber> logger, Func<string?>? vocabulary = null)
+    public WhisperTranscriber(
+        string modelPath, ILogger<WhisperTranscriber> logger, Func<string?>? vocabulary = null, WhisperTuning? tuning = null)
     {
+        this.tuning = tuning;
         this.modelPath = modelPath;
         this.logger = logger;
         this.vocabulary = vocabulary;
         TryLoad();
     }
 
-    private WhisperProcessor BuildProcessor(string? prompt)
+    private WhisperProcessor BuildProcessor(string? prompt, int? audioContext = null)
     {
         var builder = factory!.CreateBuilder().WithLanguage("pt");
         if (!string.IsNullOrWhiteSpace(prompt))
         {
             builder = builder.WithPrompt(prompt);
+        }
+
+        if (tuning is not null)
+        {
+            builder = builder.WithThreads(tuning.Threads).WithNoContext();
+        }
+
+        if (audioContext is { } size)
+        {
+            builder = builder.WithAudioContextSize(size);
         }
 
         return builder.Build();
@@ -124,19 +148,32 @@ public sealed class WhisperTranscriber : ITranscriber, IDisposable
         await processorLock.WaitAsync(cancellationToken);
         try
         {
-            ApplyPrompt(prompt);
-            var text = new StringBuilder();
-            await foreach (var segment in processor!.ProcessAsync(samples, cancellationToken))
+            if (tuning is { FitAudioContext: true })
             {
-                text.Append(segment.Text);
+                // The context size is fixed when a processor is built, and building one costs next to nothing.
+                var size = Math.Min(FullAudioContext, samples.Length / SamplesPerContextFrame + AudioContextMargin);
+                await using var sized = BuildProcessor(prompt, size);
+                return await ReadAsync(sized, samples, cancellationToken);
             }
 
-            return text.ToString().Trim();
+            ApplyPrompt(prompt);
+            return await ReadAsync(processor!, samples, cancellationToken);
         }
         finally
         {
             processorLock.Release();
         }
+    }
+
+    private static async Task<string> ReadAsync(WhisperProcessor source, float[] samples, CancellationToken cancellationToken)
+    {
+        var text = new StringBuilder();
+        await foreach (var segment in source.ProcessAsync(samples, cancellationToken))
+        {
+            text.Append(segment.Text);
+        }
+
+        return text.ToString().Trim();
     }
 
     /// <summary>Rebuilds the processor (the model stays loaded) when the vocabulary hint changed. Call under the processor lock.</summary>

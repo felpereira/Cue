@@ -45,6 +45,61 @@ public class OllamaClientTests
             "application/json"),
     };
 
+    private static HttpResponseMessage Lines(params string[] lines) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(string.Join("\n", lines) + "\n", Encoding.UTF8, "application/x-ndjson"),
+    };
+
+    private static async Task<List<string>> ReadAll(IAsyncEnumerable<string> pieces)
+    {
+        var all = new List<string>();
+        await foreach (var piece in pieces)
+        {
+            all.Add(piece);
+        }
+
+        return all;
+    }
+
+    [Fact]
+    public async Task StreamingYieldsThePiecesAndKeepsTheModelLoaded()
+    {
+        var handler = new StubHandler((_, _) => Task.FromResult(Lines(
+            """{"message":{"content":"Olá"},"done":false}""",
+            """{"message":{"content":" mundo"},"done":false}""",
+            """{"message":{"content":""},"done":true}""")));
+
+        var pieces = await ReadAll(CreateClient(handler).StreamAsync("sistema", "pergunta", CancellationToken.None));
+
+        Assert.Equal(["Olá", " mundo"], pieces);
+        using var body = JsonDocument.Parse(handler.LastBody!);
+        Assert.True(body.RootElement.GetProperty("stream").GetBoolean());
+        Assert.Equal("30m", body.RootElement.GetProperty("keep_alive").GetString());
+        Assert.False(body.RootElement.GetProperty("options").TryGetProperty("num_ctx", out _));
+    }
+
+    [Theory]
+    [InlineData("""{"error":"model not found"}""")]
+    [InlineData("""{"message":{"content":"pela metade"},"done":false}""")]
+    public async Task AStreamThatFailsOrStopsEarlyMeansTheLlmIsUnavailable(string line)
+    {
+        var handler = new StubHandler((_, _) => Task.FromResult(Lines(line)));
+
+        await Assert.ThrowsAsync<LlmUnavailableException>(
+            () => ReadAll(CreateClient(handler).StreamAsync("sistema", "pergunta", CancellationToken.None)));
+    }
+
+    [Fact]
+    public async Task PrimingAsksForASingleToken()
+    {
+        var handler = new StubHandler((_, _) => Task.FromResult(Ok("a")));
+
+        await CreateClient(handler).PrimeAsync("sistema", "Pergunta de agora: ", CancellationToken.None);
+
+        using var body = JsonDocument.Parse(handler.LastBody!);
+        Assert.Equal(1, body.RootElement.GetProperty("options").GetProperty("num_predict").GetInt32());
+    }
+
     [Fact]
     public async Task CheckPassesWhenTheConfiguredModelIsListed()
     {

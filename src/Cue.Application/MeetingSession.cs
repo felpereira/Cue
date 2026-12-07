@@ -31,6 +31,8 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
     private readonly object statusLock = new();
     private readonly HashSet<AudioSource> activeSources = new();
     private readonly HashSet<AudioSource> failedSources = new();
+    private readonly QuestionMode? questionMode;
+    private readonly QuestionResponder? responder;
 
     private Meeting? meeting;
     private CancellationTokenSource? sessionCancellation;
@@ -50,8 +52,12 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
         SessionFeed? feed = null,
         ILlmHealthCheck? llmCheck = null,
         SegmentImprover? improver = null,
-        IReadOnlyList<IReadinessCheck>? readinessChecks = null)
+        IReadOnlyList<IReadinessCheck>? readinessChecks = null,
+        QuestionMode? questionMode = null,
+        QuestionResponder? responder = null)
     {
+        this.questionMode = questionMode;
+        this.responder = responder;
         this.readinessChecks = readinessChecks ?? [];
         this.improver = improver;
         this.feed = feed;
@@ -201,9 +207,12 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
         newMeeting.Start(clock.UtcNow);
         await repository.SaveMeetingAsync(newMeeting, cancellationToken);
 
-        var newChain = improver is null ? null : new ImprovementChain(improver, repository, feed, pipelineLogger);
-        var newPipeline = new TranscriptionPipeline(newMeeting.Id, transcriber, repository, pipelineLogger, feed, newChain);
+        var newChain = improver is null ? null : new ImprovementChain(improver, repository, feed, pipelineLogger, questionMode);
+        var newPipeline = new TranscriptionPipeline(
+            newMeeting.Id, transcriber, repository, pipelineLogger, feed, newChain,
+            responder is null ? null : responder.WaitUntilQuietAsync);
         newPipeline.Start();
+        responder?.Begin(newMeeting.Id, newMeeting.StartedAt ?? clock.UtcNow);
 
         lock (statusLock)
         {
@@ -219,7 +228,9 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
         if (running.Count == 0)
         {
             logger.LogError("No audio source could be started; session discarded.");
+            await EndQuestionsAsync();
             await newPipeline.CompleteAsync();
+            questionMode?.TurnOff();
             newMeeting.End(clock.UtcNow);
             await repository.SaveMeetingAsync(newMeeting, cancellationToken);
             PublishStopped(withFailedSources: true);
@@ -238,7 +249,7 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
     {
         var segmenter = new UtteranceSegmenter();
         Action<Exception> failureHandler = exception => OnSourceFailed(source.Source, exception);
-        var handlers = new RunningSource(source, segmenter, target, clock, startedAt, failureHandler, feed);
+        var handlers = new RunningSource(source, segmenter, target, clock, startedAt, failureHandler, feed, responder);
         try
         {
             source.PcmAvailable += handlers.OnPcm;
@@ -324,12 +335,15 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
         indicator.SetActive(false);
         PublishStopped(withFailedSources: false);
 
+        await EndQuestionsAsync();
         if (pipeline is not null)
         {
             await pipeline.CompleteAsync();
         }
 
         chain = null;
+        // Only now, so the last utterances use the fast model and the summary has the language model to itself.
+        questionMode?.TurnOff();
 
         try
         {
@@ -351,6 +365,23 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
         }
     }
 
+    private async Task EndQuestionsAsync()
+    {
+        if (responder is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await responder.EndAsync();
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Question mode failed to finish; the capture closes anyway.");
+        }
+    }
+
     private sealed class RunningSource
     {
         private readonly IAudioCaptureSource source;
@@ -361,6 +392,8 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
         private readonly DateTimeOffset startedAt;
         private readonly Action<Exception> failureHandler;
         private readonly SessionFeed? feed;
+        private readonly QuestionResponder? responder;
+        private bool answering;
 
         public RunningSource(
             IAudioCaptureSource source,
@@ -369,8 +402,10 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
             IClock clock,
             DateTimeOffset startedAt,
             Action<Exception> failureHandler,
-            SessionFeed? feed)
+            SessionFeed? feed,
+            QuestionResponder? responder)
         {
+            this.responder = responder;
             this.feed = feed;
             this.source = source;
             this.segmenter = segmenter;
@@ -387,7 +422,34 @@ public sealed class MeetingSession : IAsyncDisposable, IImprovementFlush
                 feed?.NoteSound(source.Source);
             }
 
-            foreach (var utterance in segmenter.Push(pcm, clock.UtcNow - startedAt))
+            var elapsed = clock.UtcNow - startedAt;
+            if (responder is { IsListening: true })
+            {
+                responder.Push(source.Source, pcm, elapsed);
+
+                // The computer sound is transcribed by the question mode alone, never twice.
+                if (source.Source == AudioSource.System)
+                {
+                    if (!answering)
+                    {
+                        answering = true;
+                        Enqueue(segmenter.Flush());
+                    }
+
+                    return;
+                }
+            }
+            else
+            {
+                answering = false;
+            }
+
+            Enqueue(segmenter.Push(pcm, elapsed));
+        }
+
+        private void Enqueue(IReadOnlyList<Utterance> utterances)
+        {
+            foreach (var utterance in utterances)
             {
                 target.Enqueue(source.Source, utterance);
             }

@@ -22,6 +22,7 @@ public sealed class LiveTranscriptForm : Form
     private readonly System.Windows.Forms.Timer hearingTimer = new() { Interval = 250 };
     private readonly ActiveOptions options;
     private readonly System.Windows.Forms.Timer optionsTimer = new() { Interval = 2000 };
+    private readonly QuestionMode? questionMode;
 
     private LiveTranscriptView? view;
     private Guid viewMeetingId;
@@ -34,8 +35,10 @@ public sealed class LiveTranscriptForm : Form
         IMeetingRepository repository,
         ILogger<LiveTranscriptForm> logger,
         TranscriptDisplayMode displayMode,
-        ActiveOptions options)
+        ActiveOptions options,
+        QuestionMode? questionMode = null)
     {
+        this.questionMode = questionMode;
         this.options = options;
         this.displayMode = displayMode;
         this.feed = feed;
@@ -114,6 +117,7 @@ public sealed class LiveTranscriptForm : Form
         feed.SegmentAdded += OnSegmentAdded;
         feed.SegmentImproved += OnSegmentImproved;
         feed.QuestionAdded += OnQuestionAdded;
+        feed.AnswerAdded += OnAnswerAdded;
         feed.StatusChanged += OnStatusChanged;
         ApplyStatus(feed.Status);
         // The general settings can change while the window is open, so refresh the options line now and then.
@@ -136,6 +140,7 @@ public sealed class LiveTranscriptForm : Form
         feed.SegmentAdded -= OnSegmentAdded;
         feed.SegmentImproved -= OnSegmentImproved;
         feed.QuestionAdded -= OnQuestionAdded;
+        feed.AnswerAdded -= OnAnswerAdded;
         feed.StatusChanged -= OnStatusChanged;
         generation++;
         view = null;
@@ -168,6 +173,15 @@ public sealed class LiveTranscriptForm : Form
             if (view is not null && question.MeetingId == viewMeetingId)
             {
                 Render(view.Add(question));
+            }
+        });
+
+    private void OnAnswerAdded(QuestionAnswer answer) =>
+        Post(() =>
+        {
+            if (view is not null && answer.MeetingId == viewMeetingId)
+            {
+                Render(view.Add(answer));
             }
         });
 
@@ -213,7 +227,10 @@ public sealed class LiveTranscriptForm : Form
         generation++;
         loadError = null;
         viewMeetingId = meeting.Id;
-        view = new LiveTranscriptView(meeting.StartedAt ?? status.MeetingStartedAt ?? DateTimeOffset.UtcNow, displayMode);
+        view = new LiveTranscriptView(
+            meeting.StartedAt ?? status.MeetingStartedAt ?? DateTimeOffset.UtcNow,
+            displayMode,
+            () => questionMode?.IsOn == true);
         transcript.Clear();
         _ = LoadSnapshotAsync(meeting.Id, view, generation);
     }
@@ -222,14 +239,15 @@ public sealed class LiveTranscriptForm : Form
     {
         try
         {
-            var (segments, questions) = await Task.Run(async () =>
+            var (segments, questions, answers) = await Task.Run(async () =>
                 (await repository.ListSegmentsAsync(meetingId, CancellationToken.None),
-                 await repository.ListQuestionsAsync(meetingId, CancellationToken.None)));
+                 await repository.ListQuestionsAsync(meetingId, CancellationToken.None),
+                 await repository.ListAnswersAsync(meetingId, CancellationToken.None)));
             Post(() =>
             {
                 if (loadGeneration == generation)
                 {
-                    target.Load(segments, questions);
+                    target.Load(segments, questions, answers);
                     Redraw(target);
                 }
             });
@@ -283,7 +301,12 @@ public sealed class LiveTranscriptForm : Form
     {
         transcript.SelectionStart = transcript.TextLength;
         transcript.SelectionLength = 0;
-        transcript.SelectionColor = line.Kind == ViewLineKind.Question ? Color.SteelBlue : SystemColors.WindowText;
+        transcript.SelectionColor = line.Kind switch
+        {
+            ViewLineKind.Question => Color.SteelBlue,
+            ViewLineKind.Answer => Color.DarkGreen,
+            _ => SystemColors.WindowText,
+        };
         transcript.SelectedText = line.Text + "\n";
     }
 }

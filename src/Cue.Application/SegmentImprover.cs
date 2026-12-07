@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 namespace Cue.Application;
 
 /// <summary>Asks the LLM to fix the writing of one transcribed utterance. It never throws: a failure means "not improved".</summary>
-public sealed class SegmentImprover
+public sealed partial class SegmentImprover
 {
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
 
@@ -37,7 +37,7 @@ public sealed class SegmentImprover
         try
         {
             var prompt = prompts?.Get(PromptKind.Improvement) ?? PromptDefaults.For(PromptKind.Improvement);
-            var improved = (await llm.CompleteAsync(prompt, BuildMessage(text, previous, next), limit.Token)).Trim();
+            var improved = CleanAnswer(await llm.CompleteAsync(prompt, BuildMessage(text, previous, next), limit.Token));
             if (improved.Length > 0)
             {
                 return improved;
@@ -52,6 +52,26 @@ public sealed class SegmentImprover
             return null;
         }
     }
+
+    /// <summary>Drops what the model adds around the text: an invented "[Speaker 00:00:10]" prefix and echoed labels.</summary>
+    private static string CleanAnswer(string answer)
+    {
+        var cleaned = answer.Trim().Trim('"').Trim();
+        string previous;
+        do
+        {
+            previous = cleaned;
+            cleaned = LeadingNoise().Replace(cleaned, string.Empty).Trim();
+        }
+        while (cleaned != previous);
+
+        return cleaned;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(
+        @"^(\[[^\]]*\d{1,2}:\d{2}(:\d{2})?[^\]]*\]\s*|(Fala a corrigir( corrigida)?|Fala corrigida|Corre[çc][ãa]o|Texto corrigido)\s*:\s*)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex LeadingNoise();
 
     private static string BuildMessage(string text, string? previous, string? next)
     {

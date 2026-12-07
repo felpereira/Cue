@@ -69,6 +69,33 @@ public sealed class SqliteMeetingRepository : IMeetingRepository, IDisposable
             },
             cancellationToken);
 
+    public Task AppendAnswerAsync(QuestionAnswer answer, CancellationToken cancellationToken) =>
+        ExecuteAsync(
+            "INSERT INTO answers (meeting_id, offset_ms, question, text) VALUES ($meeting, $offset, $question, $text);",
+            command =>
+            {
+                command.Parameters.AddWithValue("$meeting", answer.MeetingId.ToString());
+                command.Parameters.AddWithValue("$offset", (long)answer.Offset.TotalMilliseconds);
+                command.Parameters.AddWithValue("$question", answer.Question);
+                command.Parameters.AddWithValue("$text", answer.Text);
+            },
+            cancellationToken);
+
+    public async Task<IReadOnlyList<QuestionAnswer>> ListAnswersAsync(Guid meetingId, CancellationToken cancellationToken)
+    {
+        var answers = new List<QuestionAnswer>();
+        await QueryAsync(
+            "SELECT offset_ms, question, text FROM answers WHERE meeting_id = $meeting ORDER BY offset_ms, id;",
+            command => command.Parameters.AddWithValue("$meeting", meetingId.ToString()),
+            reader => answers.Add(new QuestionAnswer(
+                meetingId,
+                TimeSpan.FromMilliseconds(reader.GetInt64(0)),
+                reader.GetString(1),
+                reader.GetString(2))),
+            cancellationToken);
+        return answers;
+    }
+
     public Task SaveSummaryAsync(Guid meetingId, MeetingSummary summary, string? filePath, CancellationToken cancellationToken) =>
         ExecuteAsync(
             "UPDATE meetings SET summary_md = $markdown, summary_path = $path, summary_is_fallback = $fallback WHERE id = $id;",

@@ -13,9 +13,13 @@ public interface IMeetingRepository
 
     Task AppendQuestionAsync(SuggestedQuestion question, CancellationToken cancellationToken);
 
+    Task AppendAnswerAsync(QuestionAnswer answer, CancellationToken cancellationToken);
+
     Task SaveSummaryAsync(Guid meetingId, MeetingSummary summary, string? filePath, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<TranscriptSegment>> ListSegmentsAsync(Guid meetingId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<SuggestedQuestion>> ListQuestionsAsync(Guid meetingId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<QuestionAnswer>> ListAnswersAsync(Guid meetingId, CancellationToken cancellationToken);
 }

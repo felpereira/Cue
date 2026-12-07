@@ -19,21 +19,30 @@ public sealed class ImprovementChain
     private readonly Channel<Command> commands = Channel.CreateUnbounded<Command>(
         new UnboundedChannelOptions { SingleReader = true });
     private readonly Task worker;
+    private readonly QuestionMode? questionMode;
 
     private TranscriptSegment? pending;
     private string? previousText;
 
-    public ImprovementChain(SegmentImprover improver, IMeetingRepository repository, SessionFeed? feed, ILogger logger)
+    public ImprovementChain(
+        SegmentImprover improver, IMeetingRepository repository, SessionFeed? feed, ILogger logger, QuestionMode? questionMode = null)
     {
         this.improver = improver;
         this.repository = repository;
         this.feed = feed;
         this.logger = logger;
+        this.questionMode = questionMode;
         worker = Task.Run(RunAsync);
     }
 
-    /// <summary>Hands over a segment already persisted with its raw text.</summary>
-    public void Add(TranscriptSegment raw) => commands.Writer.TryWrite(new Command(raw, null));
+    /// <summary>Hands over a segment already persisted with its raw text. In question mode it stays raw.</summary>
+    public void Add(TranscriptSegment raw)
+    {
+        if (questionMode is not { IsOn: true })
+        {
+            commands.Writer.TryWrite(new Command(raw, null));
+        }
+    }
 
     /// <summary>Improves the waiting utterance without a following one and waits for the queue to drain.</summary>
     public Task FlushAsync(CancellationToken cancellationToken)
@@ -89,7 +98,20 @@ public sealed class ImprovementChain
 
     private async Task ImproveAsync(TranscriptSegment raw, string? next)
     {
-        var improved = await improver.ImproveAsync(raw.Text, previousText, next, CancellationToken.None);
+        var interrupt = questionMode?.BackgroundToken ?? CancellationToken.None;
+        string? improved = null;
+        if (questionMode is not { IsOn: true })
+        {
+            try
+            {
+                improved = await improver.ImproveAsync(raw.Text, previousText, next, interrupt);
+            }
+            catch (OperationCanceledException) when (interrupt.IsCancellationRequested)
+            {
+                // Question mode turned on: the model is needed for the answers.
+            }
+        }
+
         if (improved is null)
         {
             previousText = raw.Text;

@@ -17,13 +17,14 @@ public class MeetingContextsTests
         new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "general.json"));
 
     [Fact]
-    public void ANewFolderGetsTheTwoBuiltInContexts()
+    public void ANewFolderGetsTheBuiltInContexts()
     {
         var contexts = new MeetingContexts(TempDirectory());
 
         var list = contexts.List();
 
-        Assert.Equal(2, list.Count);
+        Assert.Equal(3, list.Count);
+        Assert.Contains(list, c => c.Id == MeetingContexts.MyResumeId && c.Title.Contains("currículo"));
         Assert.Contains(list, c => c.Id == MeetingContexts.JobInterviewId && c.Title == "Entrevista de emprego");
         Assert.Contains(list, c => c.Id == MeetingContexts.TechnicalMeetingId && c.Title.Contains("arquitetura"));
     }
@@ -52,7 +53,7 @@ public class MeetingContextsTests
         var second = new MeetingContexts(directory);
 
         Assert.Equal("# Meu texto\nminha entrevista", second.Read(MeetingContexts.JobInterviewId));
-        Assert.Single(second.List());
+        Assert.Equal(2, second.List().Count);
         Assert.NotNull(first);
     }
 
@@ -66,7 +67,53 @@ public class MeetingContextsTests
 
         Assert.True(File.Exists(path));
         Assert.NotEqual(path, second);
-        Assert.Equal(4, contexts.List().Count);
+        Assert.Equal(5, contexts.List().Count);
+    }
+
+    [Fact]
+    public void TheResumeAndReadyAnswersAreReadApartAndStayOutOfThePrompts()
+    {
+        var directory = TempDirectory();
+        var contexts = new MeetingContexts(directory);
+        File.WriteAllText(
+            Path.Combine(directory, "eu.md"),
+            "# Eu\r\nentrevista\r\n\r\n## Respostas prontas\r\n- salário: tanto\r\n\r\n## Outra seção\r\ngeral\r\n\r\n"
+                + "## Currículo\r\n## Experiência\r\nLoja Exemplo\r\n## Formação\r\ncurso\r\n");
+        var settings = Settings();
+        settings.SaveContext("eu");
+
+        var profile = new ContextualProfileSource(contexts, settings).Read()!;
+        var prompt = new ContextualPromptProvider(new FixedPrompts(), contexts, settings).Get(PromptKind.Answer);
+
+        Assert.Equal("- salário: tanto", profile.ReadyAnswers);
+        Assert.StartsWith("## Experiência", profile.Resume);
+        Assert.EndsWith("curso", profile.Resume);
+        Assert.Contains("entrevista", prompt);
+        Assert.Contains("geral", prompt);
+        Assert.DoesNotContain("tanto", prompt);
+        Assert.DoesNotContain("Loja Exemplo", prompt);
+    }
+
+    [Fact]
+    public void TheVocabularyAlsoCarriesTheNamesOfTheResume()
+    {
+        var directory = TempDirectory();
+        var contexts = new MeetingContexts(directory);
+        File.WriteAllText(
+            Path.Combine(directory, "eu.md"),
+            "# Eu\nVocabulário para transcrição: vaga, Docker\n## Currículo\nHabilidades: Docker, Redis, Terraform\n");
+
+        Assert.Equal("vaga, Docker, Redis, Terraform", contexts.ReadVocabulary("eu"));
+    }
+
+    [Fact]
+    public void TheEmptyResumeContextHasNothingPersonalYet()
+    {
+        var contexts = new MeetingContexts(TempDirectory());
+
+        Assert.Null(contexts.ReadProfile(MeetingContexts.MyResumeId));
+        Assert.Null(contexts.ReadProfile(MeetingContexts.JobInterviewId));
+        Assert.DoesNotContain("Currículo", contexts.Read(MeetingContexts.MyResumeId));
     }
 
     [Theory]
@@ -102,6 +149,19 @@ public class MeetingContextsTests
 
         settings.SaveContext(null);
         Assert.Equal("prompt Improvement", provider.Get(PromptKind.Improvement));
+    }
+
+    [Fact]
+    public void OnlyTheAnswerPromptUsesTheContextAsFacts()
+    {
+        var contexts = new MeetingContexts(TempDirectory());
+        var settings = Settings();
+        settings.SaveContext(MeetingContexts.TechnicalMeetingId);
+        var provider = new ContextualPromptProvider(new FixedPrompts(), contexts, settings);
+
+        Assert.Contains("Só é fato sobre quem vai responder", provider.Get(PromptKind.Answer));
+        Assert.DoesNotContain("Só é fato sobre quem vai responder", provider.Get(PromptKind.Questions));
+        Assert.Contains("só para entender o assunto", provider.Get(PromptKind.Questions));
     }
 
     [Fact]

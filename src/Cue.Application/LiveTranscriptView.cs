@@ -7,6 +7,7 @@ public enum ViewLineKind
 {
     Speech,
     Question,
+    Answer,
 }
 
 public sealed record ViewLine(ViewLineKind Kind, TimeSpan Offset, string Text);
@@ -19,11 +20,18 @@ public sealed class LiveTranscriptView
     private readonly TranscriptDisplayMode mode;
     private readonly Dictionary<(AudioSource, long), SpeechEntry> speech = new();
     private readonly HashSet<(string, DateTimeOffset)> questionKeys = new();
+    private readonly HashSet<(long, string)> answerKeys = new();
+    private readonly Func<bool>? showRaw;
 
-    public LiveTranscriptView(DateTimeOffset meetingStartedAt, TranscriptDisplayMode mode = TranscriptDisplayMode.Both)
+    /// <param name="showRaw">
+    /// True while nothing is being improved (question mode), so ImprovedOnly shows the raw text instead of nothing.
+    /// </param>
+    public LiveTranscriptView(
+        DateTimeOffset meetingStartedAt, TranscriptDisplayMode mode = TranscriptDisplayMode.Both, Func<bool>? showRaw = null)
     {
         this.meetingStartedAt = meetingStartedAt;
         this.mode = mode;
+        this.showRaw = showRaw;
     }
 
     public IReadOnlyList<ViewLine> Lines => lines;
@@ -34,8 +42,11 @@ public sealed class LiveTranscriptView
     /// <summary>How many of them the LLM already improved.</summary>
     public int ImprovedCount => speech.Values.Count(entry => entry.Improved);
 
-    /// <summary>Adds the stored segments and questions to the lines already received.</summary>
-    public void Load(IReadOnlyList<TranscriptSegment> segments, IReadOnlyList<SuggestedQuestion> questions)
+    /// <summary>Adds the stored segments, questions and answers to the lines already received.</summary>
+    public void Load(
+        IReadOnlyList<TranscriptSegment> segments,
+        IReadOnlyList<SuggestedQuestion> questions,
+        IReadOnlyList<QuestionAnswer>? answers = null)
     {
         foreach (var segment in segments)
         {
@@ -49,6 +60,22 @@ public sealed class LiveTranscriptView
         {
             Add(question);
         }
+
+        foreach (var answer in answers ?? [])
+        {
+            Add(answer);
+        }
+    }
+
+    /// <summary>Returns the index the line was inserted at, or -1 when it was already present.</summary>
+    public int Add(QuestionAnswer answer)
+    {
+        if (!answerKeys.Add(((long)answer.Offset.TotalMilliseconds, answer.Text)))
+        {
+            return -1;
+        }
+
+        return Insert(new ViewLine(ViewLineKind.Answer, answer.Offset, $"» Resposta sugerida: {Flatten(answer.Text)}"));
     }
 
     /// <summary>
@@ -116,7 +143,7 @@ public sealed class LiveTranscriptView
         var header = $"[{segment.Source} {segment.StartOffset.ToString(@"hh\:mm\:ss")}]";
         if (!segment.IsImproved)
         {
-            return mode == TranscriptDisplayMode.Both
+            return mode == TranscriptDisplayMode.Both || showRaw?.Invoke() == true
                 ? new ViewLine(ViewLineKind.Speech, segment.StartOffset, $"{header} {Flatten(segment.Text)}")
                 : null;
         }

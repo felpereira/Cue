@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Cue.Application;
+using Cue.Application.Ports;
 
 namespace Cue.Infrastructure.Contexts;
 
@@ -7,14 +9,17 @@ namespace Cue.Infrastructure.Contexts;
 public sealed record MeetingContextInfo(string Id, string Title);
 
 /// <summary>
-/// The editable meeting contexts: one .md file each, loaded together with the prompts. The two built-in ones are
+/// The editable meeting contexts: one .md file each, loaded together with the prompts. The built-in ones are
 /// created only when the folder does not exist yet and are never overwritten. To add one, drop a new .md file in the folder
 /// (or use the tray menu). Text inside HTML comments is ignored.
+/// The sections "## Respostas prontas" and "## Currículo" are the participant's own: they are used only to answer
+/// questions and never go into a prompt as a whole (the model's context is small).
 /// </summary>
 public sealed partial class MeetingContexts
 {
     public const string JobInterviewId = "entrevista-de-emprego";
     public const string TechnicalMeetingId = "reuniao-tecnica-arquitetura";
+    public const string MyResumeId = "meu-curriculo";
 
     private const int MaxVocabularyCharacters = 500;
 
@@ -49,7 +54,10 @@ public sealed partial class MeetingContexts
         }
     }
 
-    /// <summary>The context text without comments, or null when there is no such file or it is empty.</summary>
+    /// <summary>
+    /// The context text without comments and without the participant's own sections, or null when there is no such
+    /// file or nothing is left.
+    /// </summary>
     public string? Read(string? id)
     {
         var raw = ReadRaw(id);
@@ -58,13 +66,27 @@ public sealed partial class MeetingContexts
             return null;
         }
 
-        var clean = Clean(raw);
-        return clean.Length > 0 ? clean : null;
+        var shared = Sections(Clean(raw)).Shared;
+        return shared.Length > 0 ? shared : null;
+    }
+
+    /// <summary>The participant's own sections, or null when both are empty.</summary>
+    public PersonalProfile? ReadProfile(string? id)
+    {
+        var raw = ReadRaw(id);
+        if (raw is null)
+        {
+            return null;
+        }
+
+        var (_, readyAnswers, resume) = Sections(Clean(raw));
+        return readyAnswers.Length > 0 || resume.Length > 0 ? new PersonalProfile(readyAnswers, resume) : null;
     }
 
     /// <summary>
-    /// The short term list from the line "Vocabulário para transcrição: a, b, c" of the context, for the Whisper
-    /// initial prompt, or null when there is none. It is capped so it fits the part of the prompt Whisper reads.
+    /// The short term list for the Whisper initial prompt: the line "Vocabulário para transcrição: a, b, c" of the
+    /// context, followed by the names found in its resume; null when there is neither. It is capped so it fits the part
+    /// of the prompt Whisper reads.
     /// </summary>
     public string? ReadVocabulary(string? id)
     {
@@ -74,14 +96,13 @@ public sealed partial class MeetingContexts
             return null;
         }
 
-        var match = VocabularyLine().Match(Clean(raw));
-        if (!match.Success)
-        {
-            return null;
-        }
-
-        var terms = match.Groups[1].Value.Trim().TrimEnd('.')
-            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var clean = Clean(raw);
+        var match = VocabularyLine().Match(clean);
+        var written = match.Success
+            ? match.Groups[1].Value.Trim().TrimEnd('.')
+                .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            : [];
+        var terms = written.Concat(ProfileMatcher.Names(Sections(clean).Resume)).Distinct(StringComparer.OrdinalIgnoreCase);
         var result = new StringBuilder();
         foreach (var term in terms)
         {
@@ -137,6 +158,38 @@ public sealed partial class MeetingContexts
 
     private static string Clean(string raw) => HtmlComment().Replace(raw, string.Empty).Trim();
 
+    private static (string Shared, string ReadyAnswers, string Resume) Sections(string text)
+    {
+        var shared = new StringBuilder();
+        var readyAnswers = new StringBuilder();
+        var resume = new StringBuilder();
+        var current = shared;
+        foreach (var line in text.Split('\n'))
+        {
+            if (ReadyAnswersHeading().IsMatch(line))
+            {
+                current = readyAnswers;
+                continue;
+            }
+
+            if (ResumeHeading().IsMatch(line))
+            {
+                current = resume;
+                continue;
+            }
+
+            // A resume is pasted as it comes, headings included; the ready answers end at the next heading.
+            if (current == readyAnswers && SectionHeading().IsMatch(line))
+            {
+                current = shared;
+            }
+
+            current.Append(line).Append('\n');
+        }
+
+        return (shared.ToString().Trim(), readyAnswers.ToString().Trim(), resume.ToString().Trim());
+    }
+
     private void SeedDefaults()
     {
         try
@@ -149,6 +202,7 @@ public sealed partial class MeetingContexts
             Directory.CreateDirectory(folder);
             File.WriteAllText(Path.Combine(folder, JobInterviewId + ".md"), JobInterview, new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(folder, TechnicalMeetingId + ".md"), TechnicalMeeting, new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, MyResumeId + ".md"), MyResume, new UTF8Encoding(false));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -164,6 +218,53 @@ public sealed partial class MeetingContexts
 
     [GeneratedRegex(@"^\s*#\s+(.+?)\s*$", RegexOptions.Multiline)]
     private static partial Regex Heading();
+
+    [GeneratedRegex(@"^\s*##\s+Respostas prontas\s*:?\s*$", RegexOptions.IgnoreCase)]
+    private static partial Regex ReadyAnswersHeading();
+
+    [GeneratedRegex(@"^\s*##\s+(Meu\s+)?Curr[ií]culo\s*:?\s*$", RegexOptions.IgnoreCase)]
+    private static partial Regex ResumeHeading();
+
+    [GeneratedRegex(@"^\s*#{1,2}\s")]
+    private static partial Regex SectionHeading();
+
+    private const string MyResume = """
+        <!-- Seu contexto com o currículo. Escolha-o no menu da bandeja, em "Contexto da reunião". O Cue lê este arquivo a cada uso.
+
+        No modo pergunta, para cada pergunta:
+        1. Se ela bate com um item de "Respostas prontas", o seu texto aparece na hora, sem mudar uma palavra.
+        2. Senão, o Cue procura no "Currículo" as linhas que falam do assunto, mostra essas linhas na janela e escreve a resposta com elas.
+        3. Se não achar nada, a resposta fala do assunto sem afirmar que você tem experiência.
+
+        As seções "Respostas prontas" e "Currículo" só são usadas no modo pergunta. O resto do arquivo vai para todos os prompts,
+        então deixe curto. Texto dentro de comentários como este é ignorado. -->
+
+        # Entrevista com meu currículo
+
+        Tipo de conversa: entrevista de emprego, em português do Brasil.
+        Como responder: de forma simples, direta e confiante.
+
+        <!-- Ajuda a transcrição a escrever os nomes certo. As tecnologias e empresas do currículo abaixo já entram sozinhas:
+        aqui vão as que podem ser perguntadas e não estão nele. -->
+        Vocabulário para transcrição: currículo, vaga, CLT, PJ, pretensão salarial, tech lead, .NET, C#, Java, Python, React, Angular, AWS, Azure, Docker, Kubernetes, Kafka
+
+        ## Respostas prontas
+
+        <!-- Uma por linha: palavras que aparecem na pergunta (separadas por vírgula), dois pontos e a sua fala.
+        Escreva as suas abaixo deste comentário. Exemplos:
+        - fale sobre você, se apresente: Sou ...
+        - pretensão salarial, salário: Busco ...
+        - pontos fortes, ponto forte: ...
+        - ponto fraco, defeito: ...
+        - por que sair, saiu da empresa: ...
+        -->
+
+        ## Currículo
+
+        <!-- Cole seu currículo abaixo deste comentário. Funciona melhor com uma linha em branco entre um emprego e outro,
+        com empresa, cargo e datas na primeira linha de cada um, e dizendo em cada item o que você fez com a tecnologia:
+        o que só aparece numa lista de habilidades não vira experiência na resposta. -->
+        """;
 
     private const string Template = """
         <!-- Contexto da reunião. Escolha-o no menu da bandeja, em "Contexto da reunião". O Cue junta este texto a todos os prompts

@@ -19,15 +19,19 @@ public sealed class TranscriptionPipeline
     private readonly ImprovementChain? chain;
     private readonly Dictionary<AudioSource, Channel<Utterance>> queues = new();
     private readonly List<Task> consumers = new();
+    private readonly Func<CancellationToken, Task>? waitForTurn;
 
+    /// <param name="waitForTurn">Awaited before each transcription, so a question being heard goes first.</param>
     public TranscriptionPipeline(
         Guid meetingId,
         ITranscriber transcriber,
         IMeetingRepository repository,
         ILogger<TranscriptionPipeline> logger,
         SessionFeed? feed = null,
-        ImprovementChain? chain = null)
+        ImprovementChain? chain = null,
+        Func<CancellationToken, Task>? waitForTurn = null)
     {
+        this.waitForTurn = waitForTurn;
         this.chain = chain;
         this.meetingId = meetingId;
         this.transcriber = transcriber;
@@ -78,8 +82,13 @@ public sealed class TranscriptionPipeline
         {
             try
             {
+                if (waitForTurn is not null)
+                {
+                    await waitForTurn(CancellationToken.None);
+                }
+
                 var text = await transcriber.TranscribeAsync(utterance.Samples, CancellationToken.None);
-                if (string.IsNullOrWhiteSpace(text))
+                if (string.IsNullOrWhiteSpace(text) || TranscriptionNoise.IsNoise(text))
                 {
                     continue;
                 }

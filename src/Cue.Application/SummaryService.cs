@@ -125,7 +125,7 @@ public sealed class SummaryService : ISummaryGenerator
         {
             var start = raw.IndexOf('{');
             var end = raw.LastIndexOf('}');
-            using var document = JsonDocument.Parse(raw[start..(end + 1)]);
+            using var document = JsonDocument.Parse(JsonObjectExtractor.First(raw[start..(end + 1)]));
             var root = document.RootElement;
             return new SummarySections(
                 Read(root, "contexto"),

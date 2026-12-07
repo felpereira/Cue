@@ -6,6 +6,7 @@ public enum PromptKind
     Summary,
     PartialNotes,
     Improvement,
+    Answer,
 }
 
 public interface IPromptProvider

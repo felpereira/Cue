@@ -29,6 +29,8 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
     private Icon? idleIcon;
     private Icon? activeIcon;
     private LiveTranscriptForm? liveForm;
+    private ToolStripMenuItem? questionItem;
+    private AnswerForm? answerForm;
 
     public TrayHost(IServiceProvider services, IHostApplicationLifetime lifetime, ILogger<TrayHost> logger)
     {
@@ -61,6 +63,7 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
 
         RunOnUi(() =>
         {
+            answerForm?.Dispose();
             liveForm?.Dispose();
             trayIcon!.Visible = false;
             trayIcon.Dispose();
@@ -114,8 +117,10 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
         contextItem.DropDownOpening += (_, _) => FillContextMenu(contextItem);
         contextItem.DropDownItems.Add(new ToolStripMenuItem("(carregando)") { Enabled = false });
         var exitItem = new ToolStripMenuItem("Sair", null, (_, _) => Fire(ExitAsync));
+        questionItem = new ToolStripMenuItem("Modo pergunta", null, (_, _) => Fire(ToggleQuestionModeAsync));
+        services.GetRequiredService<QuestionMode>().Changed += isOn => RunOnUi(() => ShowQuestionMode(isOn));
         var menu = new ContextMenuStrip();
-        menu.Items.AddRange([startItem, stopItem, liveItem, new ToolStripSeparator(), contextItem, summariesItem, promptsItem,
+        menu.Items.AddRange([startItem, stopItem, questionItem, liveItem, new ToolStripSeparator(), contextItem, summariesItem, promptsItem,
             new ToolStripSeparator(), micItem, modelsItem, generalItem, new ToolStripSeparator(), exitItem]);
 
         trayIcon = new NotifyIcon { Icon = idleIcon, Text = "Cue: parado", ContextMenuStrip = menu, Visible = true };
@@ -144,6 +149,59 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
         }
     }
 
+    /// <summary>Turning the mode on also starts the capture, so one click is enough.</summary>
+    private async Task ToggleQuestionModeAsync()
+    {
+        var mode = services.GetRequiredService<QuestionMode>();
+        if (mode.IsOn)
+        {
+            mode.TurnOff();
+            return;
+        }
+
+        if (!Session.IsActive && (await Session.StartAsync(CancellationToken.None)).Count > 0)
+        {
+            // The session already told why the capture did not start.
+            return;
+        }
+
+        mode.TurnOn();
+    }
+
+    private void ShowQuestionMode(bool isOn)
+    {
+        try
+        {
+            var mode = services.GetRequiredService<QuestionMode>();
+            // The state may have changed again before this ran.
+            if (mode.IsOn != isOn)
+            {
+                return;
+            }
+
+            questionItem!.Checked = isOn;
+            if (!isOn)
+            {
+                answerForm?.Close();
+                answerForm = null;
+                return;
+            }
+
+            if (answerForm is not { IsDisposed: false })
+            {
+                answerForm = new AnswerForm(services.GetRequiredService<QuestionResponder>());
+                // Closing the window turns the mode off.
+                answerForm.FormClosed += (_, _) => mode.TurnOff();
+            }
+
+            answerForm.Show();
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "The answer window could not open.");
+        }
+    }
+
     private void ShowLiveTranscript()
     {
         try
@@ -166,7 +224,8 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
                 services.GetRequiredService<IMeetingRepository>(),
                 services.GetRequiredService<ILogger<LiveTranscriptForm>>(),
                 services.GetRequiredService<LiveWindowOptions>().Display,
-                services.GetRequiredService<ActiveOptions>());
+                services.GetRequiredService<ActiveOptions>(),
+                services.GetRequiredService<QuestionMode>());
             liveForm.Show();
         }
         catch (Exception exception)
@@ -271,7 +330,7 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
             using var form = new ModelsForm(
                 services.GetRequiredService<ModelSettings>(),
                 services.GetRequiredService<FolderShortcuts>().Models,
-                new Uri(services.GetRequiredService<IConfiguration>()["Llm:Endpoint"] ?? "http://localhost:11434"),
+                new Uri(services.GetRequiredService<IConfiguration>()["Llm:Endpoint"] ?? "http://127.0.0.1:11434"),
                 Session.IsActive);
             form.ShowDialog();
         }

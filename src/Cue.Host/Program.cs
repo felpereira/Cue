@@ -62,11 +62,24 @@ string LlmModelName() =>
 var startupWhisperFile = Path.GetFileName(WhisperModelPath());
 var startupLlmModel = LlmModelName();
 
+// Question mode trades some accuracy for speed: a small model, the physical cores and an audio window of the right size.
+string QuestionWhisperModelPath() =>
+    Environment.ExpandEnvironmentVariables(builder.Configuration["QuestionMode:WhisperModelPath"]
+        ?? Path.Combine(ReadPath("Models:Directory"), ModelCatalog.DefaultWhisper.FileName));
+
+services.AddSingleton<QuestionMode>();
 services.AddSingleton<ITranscriber>(provider =>
-    new WhisperTranscriber(
-        WhisperModelPath(),
-        provider.GetRequiredService<ILogger<WhisperTranscriber>>(),
-        () => provider.GetRequiredService<MeetingContexts>().ReadVocabulary(provider.GetRequiredService<GeneralSettings>().ContextId)));
+{
+    var logger = provider.GetRequiredService<ILogger<WhisperTranscriber>>();
+    string? Vocabulary() =>
+        provider.GetRequiredService<MeetingContexts>().ReadVocabulary(provider.GetRequiredService<GeneralSettings>().ContextId);
+
+    return new SwitchingTranscriber(
+        new WhisperTranscriber(WhisperModelPath(), logger, Vocabulary),
+        new WhisperTranscriber(QuestionWhisperModelPath(), logger, Vocabulary,
+            new WhisperTuning(Math.Max(1, Environment.ProcessorCount / 2), FitAudioContext: true)),
+        provider.GetRequiredService<QuestionMode>());
+});
 services.AddSingleton<ILlmClient>(provider =>
 {
     try
@@ -81,9 +94,11 @@ services.AddSingleton<ILlmClient>(provider =>
     }
 });
 services.AddSingleton<ILlmHealthCheck>(provider => (ILlmHealthCheck)provider.GetRequiredService<ILlmClient>());
+services.AddSingleton<IStreamingLlmClient>(provider => (IStreamingLlmClient)provider.GetRequiredService<ILlmClient>());
 services.AddSingleton(provider =>
     new MarkdownPromptProvider(ReadPath("Prompts:Directory"), provider.GetRequiredService<ILogger<MarkdownPromptProvider>>()));
 services.AddSingleton(_ => new MeetingContexts(ReadPath("Contexts:Directory")));
+services.AddSingleton<IProfileSource, ContextualProfileSource>();
 // Every prompt the LLM receives carries the meeting context chosen in the tray menu.
 services.AddSingleton<IPromptProvider>(provider => new ContextualPromptProvider(
     provider.GetRequiredService<MarkdownPromptProvider>(),
@@ -139,6 +154,7 @@ services.AddSingleton(provider => new ActiveOptions(
         .FirstOrDefault(c => c.Id == provider.GetRequiredService<GeneralSettings>().ContextId)?.Title));
 services.AddSingleton<SegmentImprover>();
 services.AddSingleton<SessionFeed>();
+services.AddSingleton<QuestionResponder>();
 services.AddSingleton<MeetingSession>();
 services.AddSingleton<IImprovementFlush>(provider => provider.GetRequiredService<MeetingSession>());
 services.AddHostedService<SuggestionWorker>();
