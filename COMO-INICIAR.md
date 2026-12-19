@@ -79,6 +79,13 @@ Se der erro de conexão, abra o **Ollama** pelo menu Iniciar.
 4. Escolha **Parar captura** ao fim da reunião. O resumo é gravado em `Documents\Cue\<aaaa-mm-dd_HHmm>.md`.
 5. **Sair** fecha o Cue. Se houver captura ativa, ela é encerrada e o resumo gerado antes de fechar.
 
+### Modo pergunta (responder na hora)
+
+1. Escolha o seu currículo em **Currículo**, no menu da bandeja (um arquivo de **Abrir pasta dos contextos** com as seções `## Respostas prontas` e `## Currículo` preenchidas; veja o `meu-curriculo.md`). A janela mostra no rodapé qual está valendo.
+2. Escolha **Modo pergunta**. A captura começa junto e uma janela fica sempre no topo, sem tomar o foco. Espere o "Pronto": na primeira vez os modelos levam de segundos a mais de um minuto.
+3. Quando a outra pessoa perguntar, a resposta aparece ali para você ler em voz alta. A linha **Ouvindo** mostra o que foi entendido, e **Responder agora** força a resposta quando o Cue não reconheceu a pergunta.
+4. Fechar a janela desliga o modo. Veja o README, seção "Modo pergunta", para o que ele faz e não faz (por exemplo, ele não inventa experiência que não esteja no currículo).
+
 ## 3. Iniciar depois de reiniciar o PC
 
 O Cue não tem opção própria de iniciar com o Windows. O jeito mais simples é um atalho na pasta Inicializar do seu usuário. Isso não precisa de administrador.
@@ -123,6 +130,7 @@ Os textos que o Cue manda ao Ollama ficam em arquivos `.md` em `%LOCALAPPDATA%\C
 | `resumo.md` | Resumo final em Markdown |
 | `notas-parciais.md` | Notas de cada parte, só em reuniões longas |
 | `melhoria.md` | Correção da escrita de cada fala, logo depois da transcrição |
+| `resposta.md` | Estilo da resposta do modo pergunta (as regras fixas ficam no código) |
 
 O Cue cria os arquivos na primeira execução e nunca os sobrescreve. Edite com qualquer editor: o arquivo é lido a cada uso, então vale a partir do próximo ciclo ou resumo. Texto dentro de `<!-- -->` é ignorado, e arquivo vazio volta ao texto padrão. Para voltar ao padrão, apague o arquivo.
 

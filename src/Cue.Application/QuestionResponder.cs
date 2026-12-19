@@ -16,27 +16,38 @@ public enum AnswerState
     Listening,
     Answering,
     Unavailable,
+
+    /// <summary>The other side spoke, but nothing in it asks for an answer.</summary>
+    Waiting,
 }
 
 /// <summary>
 /// What the answer window shows. The answer stays until a new one starts to arrive. <paramref name="Basis"/> tells what
-/// of the participant's own file the answer to this question uses, so it can be checked while reading.
+/// of the participant's own file the answer to this question uses, or what to do when there is nothing, so it can be
+/// checked while reading. <paramref name="Heard"/> is the end of what the other side said, and
+/// <paramref name="Stale"/> says the answer shown belongs to an earlier question.
 /// </summary>
-public sealed record AnswerSnapshot(AnswerState State, string Question, string Answer, string Basis = "")
+public sealed record AnswerSnapshot(
+    AnswerState State, string Question, string Answer, string Basis = "", string Heard = "", bool Stale = false)
 {
     public static AnswerSnapshot Off { get; } = new(AnswerState.Off, string.Empty, string.Empty);
 }
 
 /// <summary>
-/// Question mode: transcribes the question as it is spoken and writes the answer at each pause, starting over when
-/// the question goes on. The logs carry only durations, never what was said.
+/// Question mode: transcribes what the other side says, finds the question in it and writes the answer, starting over
+/// when the question goes on. The logs carry only counts and durations, never what was said.
 /// </summary>
 public sealed class QuestionResponder
 {
-    private static readonly TimeSpan MinVoicedForAnswer = TimeSpan.FromSeconds(1.5);
-    private static readonly TimeSpan MinVoicedForShortQuestion = TimeSpan.FromSeconds(0.5);
+    /// <summary>
+    /// A question that does not end with a question mark waits this long in silence before it is answered: a pause to
+    /// think is not the end of it, and an answer started too early is thrown away while the Whisper still needs the CPU.
+    /// </summary>
+    private static readonly TimeSpan ConfirmAfter = TimeSpan.FromMilliseconds(900);
+
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(40);
     private static readonly TimeSpan MaxMicrophoneWait = TimeSpan.FromSeconds(5);
+    private const int HeardCharacters = 160;
 
     private readonly QuestionMode mode;
     private readonly ITranscriber transcriber;
@@ -53,10 +64,13 @@ public sealed class QuestionResponder
 
     private Capture? capture;
     private Turn? turn;
+    private Turn? lastTurn;
+    private Pending? pending;
     private Draft? draft;
     private Exchange? previous;
     private TaskCompletionSource? busy;
     private CancellationTokenSource? priming;
+    private int forced;
 
     /// <param name="runWorker">False only in tests, which call <see cref="ProcessPendingAsync"/> themselves.</param>
     public QuestionResponder(
@@ -96,7 +110,10 @@ public sealed class QuestionResponder
         var started = new Capture(meetingId, startedAt);
         inbox.Clear();
         turn = null;
+        lastTurn = null;
+        pending = null;
         previous = null;
+        Interlocked.Exchange(ref forced, 0);
         capture = started;
         if (runWorker)
         {
@@ -112,6 +129,12 @@ public sealed class QuestionResponder
             inbox.Enqueue(new Delivery(source, pcm.ToArray(), at));
         }
     }
+
+    /// <summary>
+    /// The participant asks for an answer to the last thing heard, because nothing in it looked like a question. Safe
+    /// to call from any thread: the worker picks it up at the next tick.
+    /// </summary>
+    public void AnswerNow() => Interlocked.Exchange(ref forced, 1);
 
     public async Task ProcessPendingAsync()
     {
@@ -132,6 +155,8 @@ public sealed class QuestionResponder
         {
             await HandleAsync(current, item);
         }
+
+        await StartDueAsync(current);
     }
 
     /// <summary>Waits until the answer being written is complete or dropped.</summary>
@@ -177,6 +202,7 @@ public sealed class QuestionResponder
         await FlushAsync(current);
         capture = null;
         previous = null;
+        lastTurn = null;
         inbox.Clear();
     }
 
@@ -224,6 +250,7 @@ public sealed class QuestionResponder
             await HandleAsync(current, item, answer: false);
         }
 
+        pending = null;
         await DropDraftAsync();
         SetQuiet();
     }
@@ -235,24 +262,31 @@ public sealed class QuestionResponder
             case TurnEventKind.SpeechStarted:
                 SetBusy();
                 CancelPriming();
+                pending = null;
                 if (turn is null)
                 {
-                    turn = new Turn();
-                }
-                else
-                {
-                    // The same question goes on: the draft in progress answers only part of it. A finished answer
-                    // stays, so an "ok" after it does not rewrite what is being read.
-                    lock (sync)
-                    {
-                        if (draft?.Turn == turn && !draft.Completed)
-                        {
-                            draft.Cancel.Cancel();
-                        }
-                    }
+                    turn = lastTurn = new Turn();
+                    Publish(snapshot => snapshot with { State = AnswerState.Listening, Heard = string.Empty });
+                    break;
                 }
 
-                Publish(snapshot => snapshot with { State = AnswerState.Listening });
+                // The same question goes on: the draft in progress answers only part of it. A finished answer
+                // stays, so an "ok" after it does not rewrite what is being read.
+                lock (sync)
+                {
+                    var unfinished = draft?.Turn == turn && !draft.Completed;
+                    if (unfinished)
+                    {
+                        draft!.Cancel.Cancel();
+                    }
+
+                    Publish(snapshot => snapshot with
+                    {
+                        State = AnswerState.Listening,
+                        Stale = snapshot.Stale || (unfinished && snapshot.Answer.Length > 0),
+                    });
+                }
+
                 break;
 
             case TurnEventKind.Piece when turn is not null:
@@ -264,7 +298,7 @@ public sealed class QuestionResponder
                 SetQuiet();
                 if (answer)
                 {
-                    await AnswerAsync(current, turn, item);
+                    await ConsiderAsync(current, turn, item);
                 }
 
                 break;
@@ -272,6 +306,7 @@ public sealed class QuestionResponder
             case TurnEventKind.Closed when turn is not null:
                 var closing = turn;
                 turn = null;
+                pending = null;
                 SetQuiet();
                 await CloseAsync(current, closing);
                 break;
@@ -288,17 +323,20 @@ public sealed class QuestionResponder
         try
         {
             var watch = Stopwatch.StartNew();
-            var text = (await transcriber.TranscribeAsync(item.Samples, CancellationToken.None)).Trim();
+            var text = TranscriptionNoise.StripAnnotations(
+                await transcriber.TranscribeAsync(item.Samples, heard.Text, CancellationToken.None));
             logger.LogInformation(
                 "Question audio of {AudioSeconds:F1}s transcribed in {Milliseconds} ms.",
                 item.Samples.Length / 16000.0,
                 watch.ElapsedMilliseconds);
-            if (text.Length == 0 || TranscriptionNoise.IsNoise(text))
+            if (text.Length < 2 || TranscriptionNoise.IsNoise(text))
             {
                 return;
             }
 
             heard.Add(text, item.Offset);
+            var ending = Ending(heard.Text);
+            Publish(snapshot => snapshot with { Heard = ending });
             var segment = new TranscriptSegment(current.MeetingId, AudioSource.System, item.Offset, text);
             await repository.AppendSegmentAsync(segment, CancellationToken.None);
             feed?.PublishSegment(segment);
@@ -310,25 +348,86 @@ public sealed class QuestionResponder
         }
     }
 
-    private async Task AnswerAsync(Capture current, Turn heard, TurnEvent pause)
+    /// <summary>The speaker paused: looks for a question in what was heard and answers it, or waits to be sure it is over.</summary>
+    private async Task ConsiderAsync(Capture current, Turn heard, TurnEvent pause)
     {
-        var question = heard.Question;
-        var worthIt = question.Length > 0
-            && (pause.Voiced >= MinVoicedForAnswer
-                || (pause.Voiced >= MinVoicedForShortQuestion
-                    && (question.EndsWith('?') || ProfileMatcher.StartsLikeAQuestion(question))));
-        Draft? replaced;
+        var focus = QuestionFocus.Find(heard.Text);
+        logger.LogInformation(
+            "Question gate: {Decision} ({HeardWords} words heard, {QuestionWords} in the question, {Signal}).",
+            !focus.HasQuestion ? "Skip" : focus.EndsWithMark ? "Answer" : "Confirm",
+            CountWords(heard.Text),
+            CountWords(focus.Question),
+            focus.Signal);
+
+        if (!focus.HasQuestion)
+        {
+            pending = null;
+            lock (sync)
+            {
+                // What is being written, or already on screen, stays: only an empty window says nothing was asked.
+                var writing = draft is { Completed: false, Failed: false } && !draft.Cancel.IsCancellationRequested;
+                Publish(snapshot => snapshot with
+                {
+                    State = writing ? AnswerState.Answering
+                        : snapshot.Answer.Length > 0 || snapshot.Basis.Length > 0 ? AnswerState.Ready : AnswerState.Waiting,
+                });
+            }
+
+            return;
+        }
+
+        if (focus.EndsWithMark)
+        {
+            pending = null;
+            await AnswerAsync(current, heard, focus, pause.LastVoice);
+            return;
+        }
+
         lock (sync)
         {
-            if (!worthIt)
+            if (Covering(heard, focus.Question) is { } covering)
             {
-                var writing = draft is { Completed: false, Failed: false } && !draft.Cancel.IsCancellationRequested;
-                Publish(snapshot => snapshot with { State = writing ? AnswerState.Answering : AnswerState.Ready });
+                // What came after the answered question is only a comment: the answer being read stays as it is.
+                pending = null;
+                Publish(snapshot => snapshot with { State = covering.Completed ? AnswerState.Ready : AnswerState.Answering });
                 return;
             }
 
-            if (draft is { Failed: false } same && same.Turn == heard && same.Question == question
-                && !same.Cancel.IsCancellationRequested)
+            pending = new Pending(heard, focus, pause.LastVoice);
+            Publish(snapshot => snapshot with
+            {
+                Question = focus.Question,
+                Stale = snapshot.Answer.Length > 0 && snapshot.Question != focus.Question,
+            });
+        }
+    }
+
+    /// <summary>Starts the answers that were waiting for a silence to be sure, and the one the participant asked for.</summary>
+    private async Task StartDueAsync(Capture current)
+    {
+        if (Interlocked.Exchange(ref forced, 0) == 1 && (turn ?? lastTurn) is { Text.Length: > 0 } asked)
+        {
+            pending = null;
+            var focus = new FocusedQuestion(QuestionSignal.Forced, QuestionFocus.Tail(asked.Text), string.Empty, true);
+            await AnswerAsync(current, asked, focus, clock.UtcNow - current.StartedAt, force: true);
+            return;
+        }
+
+        if (pending is { } due && clock.UtcNow - current.StartedAt - due.LastVoice >= ConfirmAfter)
+        {
+            pending = null;
+            await AnswerAsync(current, due.Turn, due.Focus, due.LastVoice);
+        }
+    }
+
+    private async Task AnswerAsync(Capture current, Turn heard, FocusedQuestion focus, TimeSpan pausedAt, bool force = false)
+    {
+        var question = focus.Question;
+        Draft? replaced;
+        lock (sync)
+        {
+            // The same question that is being written, or already written (or held back): nothing to start over.
+            if (!force && Covering(heard, question) is { } same)
             {
                 Publish(snapshot => snapshot with { State = same.Completed ? AnswerState.Ready : AnswerState.Answering });
                 return;
@@ -354,34 +453,68 @@ public sealed class QuestionResponder
             var material = found.Kind == MaterialKind.Nothing && followUp && previous is { Material.Kind: MaterialKind.Resume } about
                 ? about.Material
                 : found;
+            var plan = AnswerPlanner.Plan(profile, question, material);
 
-            // The last exchange goes only with a question that depends on it: otherwise the model copies its claims.
+            // The last exchange and what was said before go only with a question that depends on them: otherwise the
+            // model copies their claims.
             (string, string)? history = followUp && previous is { } last ? (last.Question, last.Answer) : null;
-            var next = new Draft(heard, question, history, material, Basis(profile, question, material), pause.LastVoice);
+            var next = new Draft(heard, question, history, followUp ? focus.Before : string.Empty, material, plan, pausedAt);
             draft = next;
-            if (material.Kind == MaterialKind.ReadyAnswer)
+            if (plan.Source != AnswerSource.Model)
             {
-                next.Answer = material.Text;
+                // Written by the participant, or only a hint: nothing to wait for.
+                next.Answer = plan.Source == AnswerSource.Ready ? plan.Text : string.Empty;
                 next.Completed = true;
                 LogFirstWords(current, next);
-                Publish(_ => new AnswerSnapshot(AnswerState.Ready, question, next.Answer, next.Basis));
+                LogDraft(next, "Completed");
+                Publish(snapshot => snapshot with
+                {
+                    State = AnswerState.Ready,
+                    Question = question,
+                    Answer = next.Answer,
+                    Basis = plan.Basis,
+                    Stale = false,
+                });
                 return;
             }
 
-            Publish(snapshot => snapshot with { State = AnswerState.Answering, Question = question, Basis = next.Basis });
+            Publish(snapshot => snapshot with
+            {
+                State = AnswerState.Answering,
+                Question = question,
+                Basis = plan.Basis,
+                Stale = snapshot.Answer.Length > 0,
+            });
             next.Work = Task.Run(() => WriteAsync(current, next));
         }
     }
 
-    private static string Basis(PersonalProfile? profile, string question, AnswerMaterial material) => material.Kind switch
+    /// <summary>
+    /// The draft that already answers this question: the same one being written, written or held back, or a finished
+    /// one that only lacks what was said after the question. A new question mark, or a new sentence that asks, is not a
+    /// comment: the participant may be reading the answer aloud, and it must not change for a remark. Called under the lock.
+    /// </summary>
+    private Draft? Covering(Turn heard, string question)
     {
-        MaterialKind.ReadyAnswer => "Resposta pronta que você escreveu.",
-        MaterialKind.Resume => "Do seu currículo:\n" + material.Text,
-        MaterialKind.SkillList => $"No seu currículo isso só aparece em lista ({material.Text}). A resposta não diz como você usou.",
-        _ => profile is { Resume.Length: > 0 } && !ProfileMatcher.IsAboutAConcept(question)
-            ? "Nada sobre isso no seu currículo."
-            : string.Empty,
-    };
+        if (draft is not { Failed: false } same || same.Turn != heard)
+        {
+            return null;
+        }
+
+        if (same.Question == question)
+        {
+            return !same.Cancel.IsCancellationRequested || same.Held ? same : null;
+        }
+
+        var finished = same.Completed && (same.Held || !same.Cancel.IsCancellationRequested);
+        if (!finished || question.Length <= same.Question.Length || !question.StartsWith(same.Question, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var added = question[same.Question.Length..];
+        return added.Contains('?') || QuestionFocus.Find(added).HasQuestion ? null : same;
+    }
 
     private void LogFirstWords(Capture current, Draft writing) =>
         logger.LogInformation(
@@ -389,12 +522,29 @@ public sealed class QuestionResponder
             (clock.UtcNow - current.StartedAt - writing.PausedAt).TotalMilliseconds,
             writing.Material.Kind);
 
+    /// <summary>Each draft says how it ended once, so the logs show how many answers are written and thrown away.</summary>
+    private void LogDraft(Draft writing, string outcome)
+    {
+        if (writing.Logged)
+        {
+            return;
+        }
+
+        writing.Logged = true;
+        logger.LogInformation(
+            "Draft {Outcome} after {Milliseconds} ms ({Material}).",
+            outcome,
+            writing.Watch.ElapsedMilliseconds,
+            writing.Material.Kind);
+    }
+
     private async Task WriteAsync(Capture current, Draft writing)
     {
         var text = new StringBuilder();
+        var started = false;
         try
         {
-            var message = AnswerMessage.For(writing.Question, writing.Material, writing.History);
+            var message = AnswerMessage.For(writing.Question, writing.Plan, writing.History, writing.Before);
             var pieces = llm.StreamAsync(SystemPrompt(), message, writing.Cancel.Token);
             await foreach (var piece in pieces)
             {
@@ -402,17 +552,34 @@ public sealed class QuestionResponder
                 {
                     if (writing.Cancel.IsCancellationRequested)
                     {
+                        LogDraft(writing, "Cancelled");
                         return;
                     }
 
-                    if (text.Length == 0)
+                    text.Append(piece);
+                    var soFar = text.ToString();
+                    if (AnswerGuard.Check(soFar, writing.Plan.Style) is var violation and not Violation.None)
                     {
+                        Hold(writing, violation);
+                        return;
+                    }
+
+                    // The first words wait until there are enough of them to be checked.
+                    var shown = soFar[..AnswerGuard.Releasable(soFar)].Trim();
+                    if (shown.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    if (!started)
+                    {
+                        started = true;
                         LogFirstWords(current, writing);
                     }
 
-                    text.Append(piece);
-                    writing.Answer = text.ToString().Trim();
-                    Publish(_ => new AnswerSnapshot(AnswerState.Answering, writing.Question, writing.Answer, writing.Basis));
+                    writing.Answer = shown;
+                    Publish(snapshot => new AnswerSnapshot(
+                        AnswerState.Answering, writing.Question, shown, writing.Plan.Basis, snapshot.Heard));
                 }
             }
 
@@ -421,12 +588,28 @@ public sealed class QuestionResponder
             {
                 if (writing.Cancel.IsCancellationRequested)
                 {
+                    LogDraft(writing, "Cancelled");
                     return;
                 }
 
+                var final = text.ToString().Trim();
+                if (AnswerGuard.Check(final, writing.Plan.Style) is var violation and not Violation.None)
+                {
+                    Hold(writing, violation);
+                    return;
+                }
+
+                if (!started && final.Length > 0)
+                {
+                    LogFirstWords(current, writing);
+                }
+
+                writing.Answer = final;
                 writing.Completed = true;
                 closed = writing.Turn.IsClosed;
-                Publish(snapshot => snapshot with { State = AnswerState.Ready });
+                LogDraft(writing, "Completed");
+                Publish(snapshot => new AnswerSnapshot(
+                    AnswerState.Ready, writing.Question, final, writing.Plan.Basis, snapshot.Heard));
             }
 
             if (closed)
@@ -438,6 +621,10 @@ public sealed class QuestionResponder
         catch (OperationCanceledException)
         {
             // Replaced by a newer draft, or the mode stopped.
+            lock (sync)
+            {
+                LogDraft(writing, "Cancelled");
+            }
         }
         catch (Exception exception)
         {
@@ -445,9 +632,32 @@ public sealed class QuestionResponder
             lock (sync)
             {
                 writing.Failed = true;
+                LogDraft(writing, "Failed");
                 Publish(snapshot => snapshot with { State = AnswerState.Unavailable });
             }
         }
+    }
+
+    /// <summary>
+    /// The answer claimed something about the participant that no file says, or talked about the question: it is
+    /// dropped, and the window shows what to do instead. Called under the lock.
+    /// </summary>
+    private void Hold(Draft writing, Violation violation)
+    {
+        writing.Held = true;
+        writing.Completed = true;
+        writing.Answer = string.Empty;
+        writing.Cancel.Cancel();
+        LogDraft(writing, "Held");
+        logger.LogWarning("An answer was held back ({Violation}).", violation);
+
+        // With a hint or lines of the resume the window already says what to do; without them it says why there is no answer.
+        var basis = writing.Plan.Style != AnswerStyle.Generic
+            ? writing.Plan.Basis
+            : violation == Violation.Experience
+                ? "Resposta descartada: falava de uma experiência sua que não está no currículo."
+                : "Resposta descartada: comentava a pergunta em vez de responder.";
+        Publish(snapshot => snapshot with { State = AnswerState.Ready, Answer = string.Empty, Basis = basis, Stale = false });
     }
 
     private async Task CloseAsync(Capture current, Turn closing)
@@ -486,17 +696,26 @@ public sealed class QuestionResponder
 
     private async Task SaveAsync(Capture current, Draft answered)
     {
-        QuestionAnswer answer;
+        QuestionAnswer? answer = null;
         lock (sync)
         {
-            if (answered.Saved || answered.Answer.Length == 0)
+            // An answer held back is not stored, but its question is kept: "e por que você escolheria ele?" needs it.
+            if (answered.Saved || (answered.Answer.Length == 0 && !answered.Held))
             {
                 return;
             }
 
             answered.Saved = true;
             previous = new Exchange(answered.Question, answered.Answer, answered.Material);
-            answer = new QuestionAnswer(current.MeetingId, answered.Turn.LastOffset, answered.Question, answered.Answer);
+            if (answered.Answer.Length > 0)
+            {
+                answer = new QuestionAnswer(current.MeetingId, answered.Turn.LastOffset, answered.Question, answered.Answer);
+            }
+        }
+
+        if (answer is null)
+        {
+            return;
         }
 
         try
@@ -596,7 +815,9 @@ public sealed class QuestionResponder
         }
     }
 
-    private string SystemPrompt() => prompts?.Get(PromptKind.Answer) ?? PromptDefaults.For(PromptKind.Answer);
+    /// <summary>The style the participant can edit, then the rules that never change.</summary>
+    private string SystemPrompt() =>
+        (prompts?.Get(PromptKind.Answer) ?? PromptDefaults.For(PromptKind.Answer)) + "\n\n" + AnswerMessage.Rules;
 
     private void SetBusy()
     {
@@ -632,7 +853,24 @@ public sealed class QuestionResponder
         }
     }
 
+    private static int CountWords(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+
+    /// <summary>The end of what was heard, from a word start: the window has room for a line or two.</summary>
+    private static string Ending(string text)
+    {
+        if (text.Length <= HeardCharacters)
+        {
+            return text;
+        }
+
+        var cut = text.Length - HeardCharacters;
+        var space = text.IndexOf(' ', cut);
+        return "…" + (space < 0 ? text[cut..] : text[(space + 1)..]);
+    }
+
     private sealed record Delivery(AudioSource Source, short[] Samples, TimeSpan At);
+
+    private sealed record Pending(Turn Turn, FocusedQuestion Focus, TimeSpan LastVoice);
 
     private sealed class Capture(Guid meetingId, DateTimeOffset startedAt)
     {
@@ -647,7 +885,8 @@ public sealed class QuestionResponder
     {
         private readonly List<string> parts = new();
 
-        public string Question => string.Join(' ', parts);
+        /// <summary>Everything the other side said in this turn, in the order it was transcribed.</summary>
+        public string Text => string.Join(' ', parts);
 
         /// <summary>Where the last transcribed part starts: the answer goes right after it in the transcript.</summary>
         public TimeSpan LastOffset { get; private set; }
@@ -664,18 +903,28 @@ public sealed class QuestionResponder
     private sealed record Exchange(string Question, string Answer, AnswerMaterial Material);
 
     private sealed class Draft(
-        Turn turn, string question, (string, string)? history, AnswerMaterial material, string basis, TimeSpan pausedAt)
+        Turn turn,
+        string question,
+        (string, string)? history,
+        string before,
+        AnswerMaterial material,
+        AnswerPlan plan,
+        TimeSpan pausedAt)
     {
         public Turn Turn { get; } = turn;
         public string Question { get; } = question;
         public (string, string)? History { get; } = history;
+        public string Before { get; } = before;
         public AnswerMaterial Material { get; } = material;
-        public string Basis { get; } = basis;
+        public AnswerPlan Plan { get; } = plan;
         public TimeSpan PausedAt { get; } = pausedAt;
+        public Stopwatch Watch { get; } = Stopwatch.StartNew();
         public CancellationTokenSource Cancel { get; } = new();
         public string Answer { get; set; } = string.Empty;
         public bool Completed { get; set; }
         public bool Failed { get; set; }
+        public bool Held { get; set; }
+        public bool Logged { get; set; }
         public bool Saved { get; set; }
         public Task Work { get; set; } = Task.CompletedTask;
     }

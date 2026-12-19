@@ -21,6 +21,22 @@ public class QuestionModeTests
         }
     }
 
+    private sealed class RememberingTranscriber(string name) : ITranscriber
+    {
+        public string? Previous { get; private set; }
+
+        public bool IsAvailable => true;
+
+        public Task<string> TranscribeAsync(ReadOnlyMemory<short> pcm16kMono, CancellationToken cancellationToken) =>
+            Task.FromResult(name);
+
+        public Task<string> TranscribeAsync(ReadOnlyMemory<short> pcm16kMono, string? previousText, CancellationToken cancellationToken)
+        {
+            Previous = previousText;
+            return Task.FromResult(name);
+        }
+    }
+
     private static Task<string> Transcribe(ITranscriber transcriber) =>
         transcriber.TranscribeAsync(new short[320], CancellationToken.None);
 
@@ -35,6 +51,22 @@ public class QuestionModeTests
         Assert.Equal("fast", await Transcribe(transcriber));
         mode.TurnOff();
         Assert.Equal("normal", await Transcribe(transcriber));
+    }
+
+    [Fact]
+    public async Task TheEarlierWordsOfTheQuestionReachTheModelThatIsInUse()
+    {
+        var mode = new QuestionMode();
+        var normal = new RememberingTranscriber("normal");
+        var fast = new RememberingTranscriber("fast");
+        var transcriber = new SwitchingTranscriber(normal, fast, mode);
+
+        await transcriber.TranscribeAsync(new short[320], "antes", CancellationToken.None);
+        mode.TurnOn();
+        await transcriber.TranscribeAsync(new short[320], "como você usaria", CancellationToken.None);
+
+        Assert.Equal("antes", normal.Previous);
+        Assert.Equal("como você usaria", fast.Previous);
     }
 
     [Fact]

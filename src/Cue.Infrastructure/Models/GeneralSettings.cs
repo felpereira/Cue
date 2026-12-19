@@ -5,7 +5,7 @@ namespace Cue.Infrastructure.Models;
 
 /// <summary>
 /// General options saved by the settings screen and the tray menu: whether questions are generated, the time
-/// between them and the chosen meeting context. Changes apply right away, with no restart.
+/// between them, the chosen meeting context and the chosen resume. Changes apply right away, with no restart.
 /// </summary>
 public sealed class GeneralSettings
 {
@@ -14,6 +14,7 @@ public sealed class GeneralSettings
     private bool questionsEnabled = true;
     private int? intervalSeconds;
     private string? contextId;
+    private string? profileId;
 
     /// <param name="path">The JSON file. A missing or unreadable file means the defaults.</param>
     public GeneralSettings(string path)
@@ -40,6 +41,15 @@ public sealed class GeneralSettings
         get { lock (gate) { return contextId; } }
     }
 
+    /// <summary>
+    /// The file whose resume and ready answers are used in question mode, apart from the meeting context; null means the
+    /// ones of the chosen meeting context itself.
+    /// </summary>
+    public string? ProfileId
+    {
+        get { lock (gate) { return profileId; } }
+    }
+
     public void Save(bool questionsEnabled, int intervalSeconds)
     {
         if (!SuggestionInterval.IsValidSeconds(intervalSeconds))
@@ -49,7 +59,7 @@ public sealed class GeneralSettings
 
         lock (gate)
         {
-            Persist(questionsEnabled, intervalSeconds, contextId);
+            Persist(questionsEnabled, intervalSeconds, contextId, profileId);
             this.questionsEnabled = questionsEnabled;
             this.intervalSeconds = intervalSeconds;
         }
@@ -61,15 +71,28 @@ public sealed class GeneralSettings
         contextId = string.IsNullOrWhiteSpace(contextId) ? null : contextId;
         lock (gate)
         {
-            Persist(questionsEnabled, intervalSeconds, contextId);
+            Persist(questionsEnabled, intervalSeconds, contextId, profileId);
             this.contextId = contextId;
         }
     }
 
-    private void Persist(bool enabled, int? seconds, string? context)
+    /// <summary>Chooses the resume for question mode; null means the one of the meeting context.</summary>
+    public void SaveProfile(string? profileId)
+    {
+        profileId = string.IsNullOrWhiteSpace(profileId) ? null : profileId;
+        lock (gate)
+        {
+            Persist(questionsEnabled, intervalSeconds, contextId, profileId);
+            this.profileId = profileId;
+        }
+    }
+
+    private void Persist(bool enabled, int? seconds, string? context, string? profile)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, JsonSerializer.Serialize(new { questionsEnabled = enabled, intervalSeconds = seconds, contextId = context }));
+        File.WriteAllText(
+            path,
+            JsonSerializer.Serialize(new { questionsEnabled = enabled, intervalSeconds = seconds, contextId = context, profileId = profile }));
     }
 
     private void Load()
@@ -98,6 +121,12 @@ public sealed class GeneralSettings
                 && !string.IsNullOrWhiteSpace(context.GetString()))
             {
                 contextId = context.GetString();
+            }
+
+            if (root.TryGetProperty("profileId", out var profile) && profile.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(profile.GetString()))
+            {
+                profileId = profile.GetString();
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException

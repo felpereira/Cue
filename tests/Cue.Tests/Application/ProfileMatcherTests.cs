@@ -200,7 +200,12 @@ public class ProfileMatcherTests
     [Theory]
     [InlineData("E por quê?", true)]
     [InlineData("Como foi isso?", true)]
+    [InlineData("E por que você escolheria ele?", true)]
+    [InlineData("E por que você escolheria?", true)]
+    [InlineData("E como ela funciona por dentro?", true)]
+    [InlineData("O que você acha deles?", true)]
     [InlineData("Você tem experiência com React?", false)]
+    [InlineData("Como você escolheria entre SQL e NoSQL?", false)]
     [InlineData("Me fale sobre você.", false)]
     public void OnlyAQuestionThatPointsBackIsAFollowUp(string question, bool expected)
     {
@@ -236,5 +241,64 @@ public class ProfileMatcherTests
     public void WithoutAProfileNothingIsChosen()
     {
         Assert.Equal(AnswerMaterial.Nothing, ProfileMatcher.Find(null, "Você já usou Kafka?"));
+    }
+
+    [Theory]
+    [InlineData("Você já usou Kafka?")]
+    [InlineData("Já trabalhou com Kubernetes em produção?")]
+    [InlineData("Você tem experiência com mensageria?")]
+    [InlineData("Qual a sua experiência com microsserviços?")]
+    [InlineData("Quanto tempo você trabalha com .NET?")]
+    [InlineData("Onde você trabalhou antes?")]
+    [InlineData("Me fale sobre você.")]
+    [InlineData("Pode se apresentar?")]
+    [InlineData("Conte uma situação em que você discordou do time.")]
+    [InlineData("Quais são os seus pontos fortes?")]
+    [InlineData("Qual é a sua pretensão salarial?")]
+    [InlineData("Por que você saiu do último emprego?")]
+    public void OnlyTheParticipantKnowsTheAnswerToAQuestionAboutTheirHistory(string question)
+    {
+        Assert.True(ProfileMatcher.IsAboutMyHistory(question));
+    }
+
+    [Theory]
+    [InlineData("O que é uma API REST?")]
+    [InlineData("Qual a diferença entre processo e thread?")]
+    [InlineData("Como você garante a qualidade do código?")]
+    [InlineData("Como você garante alta disponibilidade?")]
+    [InlineData("Como funciona o garbage collector?")]
+    [InlineData("Por que usar uma fila em vez de uma chamada direta?")]
+    [InlineData("Quanto tempo leva um deploy?")]
+    [InlineData("Entendi o seu ponto, qual seria a alternativa?")]
+    [InlineData("Cite um exemplo de padrão de projeto.")]
+    [InlineData("Conte um caso de uso de cache.")]
+    [InlineData("Como você abordaria um bug em produção?")]
+    public void AQuestionAboutAnApproachOrAConceptIsNotAboutTheirHistory(string question)
+    {
+        Assert.False(ProfileMatcher.IsAboutMyHistory(question));
+    }
+
+    [Theory]
+    [InlineData("Conte uma situação em que você discordou do time.", true, false)]
+    [InlineData("Já passou por um conflito no time?", true, false)]
+    [InlineData("Quais são os seus pontos fortes?", false, true)]
+    [InlineData("Qual é a sua pretensão salarial?", false, true)]
+    [InlineData("Você já usou Kafka?", false, false)]
+    public void ABehavioralOrPersonalQuestionHasNoTechnicalSubjectToExplain(string question, bool behavioral, bool personal)
+    {
+        Assert.Equal(behavioral, ProfileMatcher.IsBehavioral(question));
+        Assert.Equal(personal, ProfileMatcher.IsPersonal(question));
+    }
+
+    [Theory]
+    [InlineData("Você já usou Kubernetes em produção?", "Kubernetes")]
+    [InlineData("Qual a sua experiência com .NET e RabbitMQ?", ".NET|RabbitMQ")]
+    [InlineData("Me fale sobre você.", "")]
+    [InlineData("Você tem experiência com mensageria?", "mensageria")]
+    public void TheSubjectsAreNamedAsTheyWereSaid(string question, string expected)
+    {
+        var subjects = ProfileMatcher.SubjectWords(question);
+
+        Assert.Equal(expected.Length == 0 ? [] : expected.Split('|'), subjects);
     }
 }

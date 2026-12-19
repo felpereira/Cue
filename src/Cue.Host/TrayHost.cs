@@ -116,11 +116,14 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
         var contextItem = new ToolStripMenuItem("Contexto da reunião");
         contextItem.DropDownOpening += (_, _) => FillContextMenu(contextItem);
         contextItem.DropDownItems.Add(new ToolStripMenuItem("(carregando)") { Enabled = false });
+        var profileItem = new ToolStripMenuItem("Currículo");
+        profileItem.DropDownOpening += (_, _) => FillProfileMenu(profileItem);
+        profileItem.DropDownItems.Add(new ToolStripMenuItem("(carregando)") { Enabled = false });
         var exitItem = new ToolStripMenuItem("Sair", null, (_, _) => Fire(ExitAsync));
         questionItem = new ToolStripMenuItem("Modo pergunta", null, (_, _) => Fire(ToggleQuestionModeAsync));
         services.GetRequiredService<QuestionMode>().Changed += isOn => RunOnUi(() => ShowQuestionMode(isOn));
         var menu = new ContextMenuStrip();
-        menu.Items.AddRange([startItem, stopItem, questionItem, liveItem, new ToolStripSeparator(), contextItem, summariesItem, promptsItem,
+        menu.Items.AddRange([startItem, stopItem, questionItem, liveItem, new ToolStripSeparator(), contextItem, profileItem, summariesItem, promptsItem,
             new ToolStripSeparator(), micItem, modelsItem, generalItem, new ToolStripSeparator(), exitItem]);
 
         trayIcon = new NotifyIcon { Icon = idleIcon, Text = "Cue: parado", ContextMenuStrip = menu, Visible = true };
@@ -189,7 +192,9 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
 
             if (answerForm is not { IsDisposed: false })
             {
-                answerForm = new AnswerForm(services.GetRequiredService<QuestionResponder>());
+                answerForm = new AnswerForm(
+                    services.GetRequiredService<QuestionResponder>(),
+                    () => services.GetRequiredService<ContextualProfileSource>().Describe());
                 // Closing the window turns the mode off.
                 answerForm.FormClosed += (_, _) => mode.TurnOff();
             }
@@ -272,6 +277,52 @@ public sealed class TrayHost : IHostedService, ICaptureIndicator
         catch (Exception exception)
         {
             logger.LogError(exception, "The context menu could not be built.");
+        }
+    }
+
+    /// <summary>The resume for question mode, apart from the meeting context: only files that have one are listed.</summary>
+    private void FillProfileMenu(ToolStripMenuItem menu)
+    {
+        try
+        {
+            var contexts = services.GetRequiredService<MeetingContexts>();
+            var settings = services.GetRequiredService<GeneralSettings>();
+            var withProfile = contexts.List().Where(context => context.HasProfile).ToList();
+            var chosen = withProfile.Any(context => context.Id == settings.ProfileId) ? settings.ProfileId : null;
+
+            menu.DropDownItems.Clear();
+            menu.DropDownItems.Add(
+                new ToolStripMenuItem("Do contexto da reunião", null, (_, _) => ChooseProfile(settings, null)) { Checked = chosen is null });
+            foreach (var context in withProfile)
+            {
+                var id = context.Id;
+                menu.DropDownItems.Add(
+                    new ToolStripMenuItem(context.Title, null, (_, _) => ChooseProfile(settings, id)) { Checked = id == chosen });
+            }
+
+            if (withProfile.Count == 0)
+            {
+                menu.DropDownItems.Add(new ToolStripMenuItem("(nenhum arquivo tem currículo ainda)") { Enabled = false });
+            }
+
+            menu.DropDownItems.Add(new ToolStripSeparator());
+            menu.DropDownItems.Add(new ToolStripMenuItem("Abrir pasta dos contextos", null, (_, _) => OpenFolder(contexts.Folder)));
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "The resume menu could not be built.");
+        }
+    }
+
+    private void ChooseProfile(GeneralSettings settings, string? id)
+    {
+        try
+        {
+            settings.SaveProfile(id);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogError(exception, "The resume choice could not be saved.");
         }
     }
 

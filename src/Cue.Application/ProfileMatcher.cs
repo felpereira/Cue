@@ -54,6 +54,7 @@ public static partial class ProfileMatcher
             + "maneira exemplo situacao momento caso parte nivel area projeto empresa time equipe producao "
             + "desenvolvimento desenvolvedor sistema software aplicacao codigo tecnologia ferramenta curriculo trajetoria "
             + "carreira historico anterior anteriores atual atualmente dia pergunta gente acha acredita pensa costuma seria "
+            + "escolher escolhe escolheu escolheria preferir prefere preferiu preferiria optar optaria "
             + "grande maior melhor principal importante")
         .Select(Singular)
         .ToHashSet();
@@ -68,7 +69,7 @@ public static partial class ProfileMatcher
     private static readonly HashSet<string> PointingBack =
     [
         "isso", "isto", "aquilo", "disso", "disto", "nisso", "nele", "nela", "dele", "dela", "desse", "dessa",
-        "nesse", "nessa", "esse", "essa", "la",
+        "nesse", "nessa", "esse", "essa", "la", "ele", "ela", "eles", "elas", "deles", "delas", "neles", "nelas",
     ];
 
     private static readonly string[] ConceptPhrases =
@@ -151,8 +152,43 @@ public static partial class ProfileMatcher
         return ConceptPhrases.Any(text.Contains) && !text.Contains(" o que e que ");
     }
 
-    private static bool IsIntroduction(string question) =>
+    /// <summary>
+    /// "Você já usou...", "sua experiência...", "conte uma situação...": only the participant knows the answer. Without
+    /// a line of the resume about it, the model must not make one up.
+    /// </summary>
+    public static bool IsAboutMyHistory(string question)
+    {
+        var text = Sentence(question);
+        return History().IsMatch(text) || Behavioral().IsMatch(text) || Personal().IsMatch(text) || IsIntroduction(question);
+    }
+
+    /// <summary>"Conte uma situação em que...": a story of the participant, told in situation, task, action and result.</summary>
+    public static bool IsBehavioral(string question) => Behavioral().IsMatch(Sentence(question));
+
+    /// <summary>"Quais são seus pontos fortes?", "pretensão salarial": about the person, with no subject to explain.</summary>
+    public static bool IsPersonal(string question) => Personal().IsMatch(Sentence(question));
+
+    /// <summary>"Me fale sobre você": the participant introduces themselves.</summary>
+    public static bool IsIntroduction(string question) =>
         Subjects(question).Count == 0 && IntroductionPhrases.Any(Sentence(question).Contains);
+
+    /// <summary>The subjects of a question as they were said ("Kubernetes", ".NET"), to name them in a hint.</summary>
+    public static IReadOnlyList<string> SubjectWords(string question)
+    {
+        var roots = Subjects(question).ToHashSet();
+        var found = new List<string>();
+        foreach (var token in Token().Matches(question).Select(match => match.Value.TrimEnd('.')))
+        {
+            var plain = Words(token).FirstOrDefault();
+            if (plain is { Length: >= 2 } && !IsEveryday(plain) && roots.Contains(Root(plain))
+                && !found.Contains(token, StringComparer.OrdinalIgnoreCase))
+            {
+                found.Add(token);
+            }
+        }
+
+        return found;
+    }
 
     private static string Sentence(string text) => " " + string.Join(' ', Words(text)) + " ";
 
@@ -162,7 +198,7 @@ public static partial class ProfileMatcher
     private static bool IsEveryday(string word) => Everyday.Contains(Singular(word));
 
     /// <summary>Lower case, without accents, keeping names such as "c#", "c++" and ".net".</summary>
-    private static IEnumerable<string> Words(string text)
+    internal static IEnumerable<string> Words(string text)
     {
         var plain = new string(text.ToLowerInvariant().Normalize(NormalizationForm.FormD)
             .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
@@ -454,6 +490,34 @@ public static partial class ProfileMatcher
 
     [GeneratedRegex(@"[a-z0-9.#+]+")]
     private static partial Regex Word();
+
+    [GeneratedRegex(@"[\p{L}\p{N}.#+]+")]
+    private static partial Regex Token();
+
+    // What the participant did or is, in the words the interviewer uses. Applied to the sentence without accents.
+    [GeneratedRegex(
+        @"\b(voce|ce|vc) (ja|tem (experiencia|contato|familiaridade|vivencia)|conhece|conhecia|usa|usou|usava|"
+        + @"trabalha|trabalhou|trabalhava|atua|atuou|atuava|lidera|liderou|desenvolveu|implementou|migrou|criou|montou|"
+        + @"fez|teve|passou|participou|esteve|mexeu|mexe)\b"
+        + @"|\bja (trabalhou|usou|atuou|liderou|fez|teve|passou|desenvolveu|implementou|migrou|criou|montou|participou|mexeu)\b"
+        + @"|\b(sua|suas|seu|seus) (experiencia|experiencias|trajetoria|carreira|formacao|curriculo|historico|passado|bagagem|"
+        + @"vivencia|ultimo|ultima|cargo|funcao|conquista|realizacao)\b"
+        + @"|\bquanto tempo (voce|ce|vc|de experiencia|de carreira|faz que)\b|\bquantos anos (voce|ce|vc|de experiencia|de carreira)\b"
+        + @"|\bonde (voce )?(trabalh|atu)\w*|\bem que empresa\b")]
+    private static partial Regex History();
+
+    [GeneratedRegex(
+        @"\b(conte|conta|contar|relate|descreva|fale|fala)\b.*\b(situacao|vez|momento|caso)\b(?! de uso)"
+        + @"|\b(uma|um) (situacao|vez|momento|caso|exemplo) (em que|quando|de quando)\b|\bja (passou|enfrentou|lidou)\b")]
+    private static partial Regex Behavioral();
+
+    [GeneratedRegex(
+        @"\b(seu|seus|sua|suas) (defeito|defeitos|qualidade|qualidades|expectativa|expectativas|pretensao)\b"
+        + @"|\bpontos? (forte|fortes|fraco|fracos)\b|\bpretensao\b|\bfaixa salarial\b"
+        + @"|\bquanto (voce )?(quer|pretende|espera) (ganhar|receber)\b|\bobjetivos? profissionais?\b|\bo que te motiva\b"
+        + @"|\b(tem|qual a sua|qual sua) disponibilidade\b"
+        + @"|\bpor que (voce )?(saiu|quer sair|esta saindo|mudou|escolheu|quer trabalhar|gostaria de trabalhar|se candidatou)\b")]
+    private static partial Regex Personal();
 
     [GeneratedRegex(@"(\b(dot ?net|ponto net)\b)|((?<![a-z0-9])asp\.net\b)")]
     private static partial Regex DotNet();

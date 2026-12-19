@@ -5,8 +5,11 @@ using Cue.Application.Ports;
 
 namespace Cue.Infrastructure.Contexts;
 
-/// <summary>A meeting context file: <see cref="Id"/> is the file name without extension, <see cref="Title"/> the first heading.</summary>
-public sealed record MeetingContextInfo(string Id, string Title);
+/// <summary>
+/// A meeting context file: <see cref="Id"/> is the file name without extension, <see cref="Title"/> the first heading and
+/// <see cref="HasProfile"/> whether it has a resume or ready answers of its own.
+/// </summary>
+public sealed record MeetingContextInfo(string Id, string Title, bool HasProfile = false);
 
 /// <summary>
 /// The editable meeting contexts: one .md file each, loaded together with the prompts. The built-in ones are
@@ -45,7 +48,7 @@ public sealed partial class MeetingContexts
             return Directory.EnumerateFiles(folder, "*.md")
                 .Select(file => Path.GetFileNameWithoutExtension(file))
                 .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
-                .Select(id => new MeetingContextInfo(id, TitleOf(id)))
+                .Select(id => new MeetingContextInfo(id, TitleOf(id), ReadProfile(id) is not null))
                 .ToList();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -84,25 +87,36 @@ public sealed partial class MeetingContexts
     }
 
     /// <summary>
-    /// The short term list for the Whisper initial prompt: the line "Vocabulário para transcrição: a, b, c" of the
-    /// context, followed by the names found in its resume; null when there is neither. It is capped so it fits the part
-    /// of the prompt Whisper reads.
+    /// The file whose resume and ready answers are used: the one chosen apart if it has any, else the one of the meeting
+    /// context. Null when neither does. Question mode, the vocabulary and the window all ask this, so they agree.
     /// </summary>
-    public string? ReadVocabulary(string? id)
+    public string? ResolveProfileId(string? profileId, string? contextId) =>
+        ReadProfile(profileId) is not null ? profileId : ReadProfile(contextId) is not null ? contextId : null;
+
+    /// <summary>The first heading of the file, or its name; null when there is no such file.</summary>
+    public string? TitleOfFile(string? id) => ReadRaw(id) is null ? null : TitleOf(id!);
+
+    /// <summary>
+    /// The short term list for the Whisper initial prompt: the line "Vocabulário para transcrição: a, b, c" of the
+    /// context, followed by the names found in the resume in use (the one chosen apart, or the context's own); null
+    /// when there is neither. It is capped so it fits the part of the prompt Whisper reads.
+    /// </summary>
+    public string? ReadVocabulary(string? id, string? profileId = null)
     {
         var raw = ReadRaw(id);
-        if (raw is null)
+        var resumeId = ResolveProfileId(profileId, id);
+        if (raw is null && resumeId is null)
         {
             return null;
         }
 
-        var clean = Clean(raw);
-        var match = VocabularyLine().Match(clean);
+        var match = raw is null ? Match.Empty : VocabularyLine().Match(Clean(raw));
         var written = match.Success
             ? match.Groups[1].Value.Trim().TrimEnd('.')
                 .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             : [];
-        var terms = written.Concat(ProfileMatcher.Names(Sections(clean).Resume)).Distinct(StringComparer.OrdinalIgnoreCase);
+        var resume = resumeId is not null && ReadRaw(resumeId) is { } resumeRaw ? Sections(Clean(resumeRaw)).Resume : string.Empty;
+        var terms = written.Concat(ProfileMatcher.Names(resume)).Distinct(StringComparer.OrdinalIgnoreCase);
         var result = new StringBuilder();
         foreach (var term in terms)
         {
@@ -229,12 +243,14 @@ public sealed partial class MeetingContexts
     private static partial Regex SectionHeading();
 
     private const string MyResume = """
-        <!-- Seu contexto com o currículo. Escolha-o no menu da bandeja, em "Contexto da reunião". O Cue lê este arquivo a cada uso.
+        <!-- Seu contexto com o currículo. O currículo daqui vale em qualquer reunião: escolha-o no menu da bandeja, em "Currículo"
+        (ou, para usar também o texto de contexto abaixo, em "Contexto da reunião"). O Cue lê este arquivo a cada uso.
 
         No modo pergunta, para cada pergunta:
         1. Se ela bate com um item de "Respostas prontas", o seu texto aparece na hora, sem mudar uma palavra.
         2. Senão, o Cue procura no "Currículo" as linhas que falam do assunto, mostra essas linhas na janela e escreve a resposta com elas.
-        3. Se não achar nada, a resposta fala do assunto sem afirmar que você tem experiência.
+        3. Se não achar nada, a resposta só explica o assunto, sem afirmar que você tem experiência, e a janela sugere
+           contar um caso real seu. Perguntas como "fale sobre você" ou "conte uma situação em que..." não chamam o modelo.
 
         As seções "Respostas prontas" e "Currículo" só são usadas no modo pergunta. O resto do arquivo vai para todos os prompts,
         então deixe curto. Texto dentro de comentários como este é ignorado. -->

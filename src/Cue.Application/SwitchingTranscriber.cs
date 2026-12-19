@@ -21,22 +21,25 @@ public sealed class SwitchingTranscriber : ITranscriber, IDisposable
 
     public bool IsAvailable => normal.IsAvailable;
 
-    public async Task<string> TranscribeAsync(ReadOnlyMemory<short> pcm16kMono, CancellationToken cancellationToken)
+    public Task<string> TranscribeAsync(ReadOnlyMemory<short> pcm16kMono, CancellationToken cancellationToken) =>
+        TranscribeAsync(pcm16kMono, null, cancellationToken);
+
+    public async Task<string> TranscribeAsync(ReadOnlyMemory<short> pcm16kMono, string? previousText, CancellationToken cancellationToken)
     {
         var interrupt = mode.BackgroundToken;
         if (mode.IsOn)
         {
-            return await Preferred().TranscribeAsync(pcm16kMono, cancellationToken);
+            return await Preferred().TranscribeAsync(pcm16kMono, previousText, cancellationToken);
         }
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, interrupt);
         try
         {
-            return await normal.TranscribeAsync(pcm16kMono, linked.Token);
+            return await normal.TranscribeAsync(pcm16kMono, previousText, linked.Token);
         }
         catch (OperationCanceledException) when (interrupt.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            return await Preferred().TranscribeAsync(pcm16kMono, cancellationToken);
+            return await Preferred().TranscribeAsync(pcm16kMono, previousText, cancellationToken);
         }
     }
 

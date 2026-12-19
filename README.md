@@ -62,9 +62,25 @@ Os arquivos ficam em `%LOCALAPPDATA%\Cue\contexts`. Vêm dois prontos, criados s
 
 **Dica para o Whisper:** se o contexto tiver uma linha `Vocabulário para transcrição: termo1, termo2, ...` (até uns 500 caracteres), esses termos vão ao Whisper como texto inicial, para nomes e siglas saírem com a grafia certa já na transcrição. É uma dica, não uma garantia, e vale a partir da próxima fala depois de trocar o contexto. Sem a linha, o Whisper roda sem dica.
 
+## Modo pergunta
+
+Para entrevistas e conversas em que você precisa responder na hora. O Cue ouve o áudio do computador (a outra pessoa), acha a pergunta no que foi dito e escreve uma resposta curta, em primeira pessoa, para você ler em voz alta numa janela que fica sempre no topo e **não toma o foco** (nem ao clicar nela). Ligue em **Modo pergunta**, no menu da bandeja: isso também inicia a captura. Fechar a janela desliga o modo. Na primeira vez os modelos levam de alguns segundos a mais de um minuto para carregar ("Preparando os modelos... N s").
+
+**A janela** mostra, de cima para baixo: o estado; **Ouvindo:** o fim do que foi dito; **Pergunta:** o trecho entendido como pergunta (até 60 palavras); a resposta, em cinza enquanto ainda é de uma pergunta anterior; a origem da resposta (as linhas do seu currículo) ou uma dica; e, no rodapé, qual currículo está valendo. **Responder agora** força uma resposta às últimas 40 palavras ouvidas, para quando nada foi reconhecido como pergunta.
+
+**O que é pergunta:** uma frase com `?` ou que começa por "como", "qual", "por que"...; um pedido ("me fale sobre", "pode explicar", "queria saber"); ou algo dito a você ("você já usou", "sua experiência com"). Explicações, "tudo bem?" e "consegue me ouvir?" não geram resposta: a janela diz "Ouvindo, sem pergunta". Uma pergunta sem `?` espera cerca de 1 segundo de silêncio antes de ser respondida, para não responder no meio de uma frase. O que foi dito vai inteiro para a transcrição; só a pergunta vai ao modelo.
+
+**Currículo:** em **Currículo**, no menu da bandeja, escolha qual arquivo de `contexts` vale no modo pergunta, sem depender do contexto da reunião (o padrão é **Do contexto da reunião**). Só aparecem arquivos com as seções `## Respostas prontas` e `## Currículo` preenchidas (veja `meu-curriculo.md`). Se a pergunta bate com uma resposta pronta, ela aparece como você escreveu. Senão o Cue procura no currículo as linhas sobre o assunto, mostra essas linhas na janela e escreve a resposta com elas.
+
+**O Cue não inventa o seu passado.** Sem nada no currículo sobre o assunto, "você já usou X?" e "qual sua experiência com X?" só explicam o assunto, em frases impessoais, e a janela sugere contar um caso real seu. "Fale sobre você", "conte uma situação em que...", pontos fortes e pretensão não chamam o modelo: a janela mostra só a dica (um roteiro de apresentação ou situação, tarefa, ação e resultado). Uma verificação no código descarta a resposta que afirmar experiência que não está escrita ou que comentar a pergunta ("Resposta descartada").
+
+**Transcrição:** o modo pergunta usa um Whisper mais rápido, definido em `QuestionMode:WhisperModelPath` (padrão `ggml-base.bin`). Se ele errar muito as palavras da pergunta, aponte para `ggml-small.bin` (mais lento e mais preciso) no `appsettings.json` e compare pela linha **Ouvindo**. As falas ouvidas ajudam a transcrever as seguintes, e `[Música]`, `(aplausos)` e repetições do Whisper são removidos.
+
+**Logs:** `%LOCALAPPDATA%\Cue\logs` guarda só contagens e tempos, nunca o que foi dito: `Question gate` (decisão e palavras), `First words` (quanto levou para a resposta começar) e `Draft` (se a resposta terminou, foi cancelada, descartada ou falhou).
+
 ## Prompts editáveis
 
-Os prompts de perguntas, de resumo e de notas parciais ficam em `%LOCALAPPDATA%\Cue\prompts` (`perguntas.md`, `resumo.md`, `notas-parciais.md`, `melhoria.md`). O Cue cria os arquivos com o texto padrão na primeira execução e nunca os sobrescreve. Edite quando quiser: o arquivo é lido a cada uso. Texto dentro de `<!-- -->` é ignorado. Se o arquivo ficar vazio, vale o texto padrão. Mantenha o formato JSON pedido no início de cada arquivo, ou as perguntas e o resumo não saem como esperado.
+Os prompts de perguntas, de resumo, de notas parciais, de melhoria e de resposta ficam em `%LOCALAPPDATA%\Cue\prompts` (`perguntas.md`, `resumo.md`, `notas-parciais.md`, `melhoria.md`, `resposta.md`). O `resposta.md` é só o estilo da resposta do modo pergunta; as regras que não podem mudar (não inventar o seu passado, não comentar a pergunta) ficam no código e vão sempre depois dele. O Cue cria os arquivos com o texto padrão na primeira execução e nunca os sobrescreve. Edite quando quiser: o arquivo é lido a cada uso. Texto dentro de `<!-- -->` é ignorado. Se o arquivo ficar vazio, vale o texto padrão. Nos de perguntas e de resumo, mantenha o formato JSON pedido no início do arquivo, ou eles não saem como esperado.
 
 ## Degradação
 

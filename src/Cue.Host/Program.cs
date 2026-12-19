@@ -71,8 +71,11 @@ services.AddSingleton<QuestionMode>();
 services.AddSingleton<ITranscriber>(provider =>
 {
     var logger = provider.GetRequiredService<ILogger<WhisperTranscriber>>();
-    string? Vocabulary() =>
-        provider.GetRequiredService<MeetingContexts>().ReadVocabulary(provider.GetRequiredService<GeneralSettings>().ContextId);
+    string? Vocabulary()
+    {
+        var general = provider.GetRequiredService<GeneralSettings>();
+        return provider.GetRequiredService<MeetingContexts>().ReadVocabulary(general.ContextId, general.ProfileId);
+    }
 
     return new SwitchingTranscriber(
         new WhisperTranscriber(WhisperModelPath(), logger, Vocabulary),
@@ -98,7 +101,8 @@ services.AddSingleton<IStreamingLlmClient>(provider => (IStreamingLlmClient)prov
 services.AddSingleton(provider =>
     new MarkdownPromptProvider(ReadPath("Prompts:Directory"), provider.GetRequiredService<ILogger<MarkdownPromptProvider>>()));
 services.AddSingleton(_ => new MeetingContexts(ReadPath("Contexts:Directory")));
-services.AddSingleton<IProfileSource, ContextualProfileSource>();
+services.AddSingleton<ContextualProfileSource>();
+services.AddSingleton<IProfileSource>(provider => provider.GetRequiredService<ContextualProfileSource>());
 // Every prompt the LLM receives carries the meeting context chosen in the tray menu.
 services.AddSingleton<IPromptProvider>(provider => new ContextualPromptProvider(
     provider.GetRequiredService<MarkdownPromptProvider>(),

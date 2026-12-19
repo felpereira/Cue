@@ -19,6 +19,9 @@ public sealed class WhisperTranscriber : ITranscriber, IDisposable
     private const int AudioContextMargin = 256;
     private const int SamplesPerContextFrame = 320;
 
+    /// <summary>The tail of the earlier speech that goes in the prompt: Whisper reads about 220 tokens, the vocabulary already takes most.</summary>
+    private const int MaxPreviousCharacters = 120;
+
     private readonly WhisperTuning? tuning;
     private readonly SemaphoreSlim processorLock = new(1, 1);
     private readonly string modelPath;
@@ -130,7 +133,10 @@ public sealed class WhisperTranscriber : ITranscriber, IDisposable
         }
     }
 
-    public async Task<string> TranscribeAsync(ReadOnlyMemory<short> pcm16kMono, CancellationToken cancellationToken)
+    public Task<string> TranscribeAsync(ReadOnlyMemory<short> pcm16kMono, CancellationToken cancellationToken) =>
+        TranscribeAsync(pcm16kMono, null, cancellationToken);
+
+    public async Task<string> TranscribeAsync(ReadOnlyMemory<short> pcm16kMono, string? previousText, CancellationToken cancellationToken)
     {
         if (!IsAvailable)
         {
@@ -152,7 +158,9 @@ public sealed class WhisperTranscriber : ITranscriber, IDisposable
             {
                 // The context size is fixed when a processor is built, and building one costs next to nothing.
                 var size = Math.Min(FullAudioContext, samples.Length / SamplesPerContextFrame + AudioContextMargin);
-                await using var sized = BuildProcessor(prompt, size);
+
+                // A short piece alone has little to go on: the words before it, from the same question, say what it is about.
+                await using var sized = BuildProcessor(WithPrevious(prompt, previousText), size);
                 return await ReadAsync(sized, samples, cancellationToken);
             }
 
@@ -163,6 +171,25 @@ public sealed class WhisperTranscriber : ITranscriber, IDisposable
         {
             processorLock.Release();
         }
+    }
+
+    /// <summary>The vocabulary, then the end of what was said before, which is what Whisper treats as the text it continues.</summary>
+    private static string? WithPrevious(string? vocabulary, string? previousText)
+    {
+        if (string.IsNullOrWhiteSpace(previousText))
+        {
+            return vocabulary;
+        }
+
+        var tail = previousText.Trim();
+        if (tail.Length > MaxPreviousCharacters)
+        {
+            // From a word start, so the prompt does not begin in the middle of a word.
+            var space = tail.IndexOf(' ', tail.Length - MaxPreviousCharacters);
+            tail = space < 0 ? tail[^MaxPreviousCharacters..] : tail[(space + 1)..];
+        }
+
+        return string.IsNullOrWhiteSpace(vocabulary) ? tail : vocabulary.TrimEnd('.', ' ') + ". " + tail;
     }
 
     private static async Task<string> ReadAsync(WhisperProcessor source, float[] samples, CancellationToken cancellationToken)

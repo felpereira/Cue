@@ -87,7 +87,7 @@ public sealed class TranscriptionPipeline
                     await waitForTurn(CancellationToken.None);
                 }
 
-                var text = await transcriber.TranscribeAsync(utterance.Samples, CancellationToken.None);
+                var text = TranscriptionNoise.StripAnnotations(await transcriber.TranscribeAsync(utterance.Samples, CancellationToken.None));
                 if (string.IsNullOrWhiteSpace(text) || TranscriptionNoise.IsNoise(text))
                 {
                     continue;

@@ -207,6 +207,134 @@ public class MeetingContextsTests
         Assert.Equal("prompt Questions", provider.Get(PromptKind.Questions));
     }
 
+    private static void WriteContext(string directory, string id, string text) =>
+        File.WriteAllText(Path.Combine(directory, id + ".md"), text);
+
+    [Fact]
+    public void ARealResumeMakesAContextCountAsHavingAProfile()
+    {
+        var directory = TempDirectory();
+        var contexts = new MeetingContexts(directory);
+        WriteContext(directory, "eu", "# Eu\n## Currículo\nLoja Exemplo - Desenvolvedor (2022)\n");
+
+        var list = contexts.List();
+
+        Assert.True(list.Single(c => c.Id == "eu").HasProfile);
+        Assert.False(list.Single(c => c.Id == MeetingContexts.JobInterviewId).HasProfile);
+        Assert.False(list.Single(c => c.Id == MeetingContexts.MyResumeId).HasProfile);
+    }
+
+    [Fact]
+    public void TheResumeChosenApartAnswersWhateverTheMeetingContextIs()
+    {
+        var directory = TempDirectory();
+        var contexts = new MeetingContexts(directory);
+        WriteContext(directory, "eu", "# Eu\n## Currículo\nLoja Exemplo - Desenvolvedor (2022)\n- Migrei serviços para Kubernetes.\n");
+        var settings = Settings();
+        settings.SaveContext(MeetingContexts.JobInterviewId);
+        var source = new ContextualProfileSource(contexts, settings);
+
+        Assert.Null(source.Read());
+
+        settings.SaveProfile("eu");
+
+        Assert.Contains("Loja Exemplo", source.Read()!.Resume);
+        Assert.Equal(MeetingContexts.JobInterviewId, settings.ContextId);
+    }
+
+    [Fact]
+    public void WithoutAChoiceApartTheResumeOfTheMeetingContextIsUsed()
+    {
+        var directory = TempDirectory();
+        var contexts = new MeetingContexts(directory);
+        WriteContext(directory, "eu", "# Eu\n## Currículo\nLoja Exemplo - Desenvolvedor (2022)\n");
+        WriteContext(directory, "outro", "# Outro\n## Currículo\nBanco Exemplo - Analista (2019)\n");
+        var settings = Settings();
+        settings.SaveContext("eu");
+        var source = new ContextualProfileSource(contexts, settings);
+
+        Assert.Contains("Loja Exemplo", source.Read()!.Resume);
+
+        settings.SaveProfile("outro");
+        Assert.Contains("Banco Exemplo", source.Read()!.Resume);
+
+        settings.SaveProfile(null);
+        Assert.Contains("Loja Exemplo", source.Read()!.Resume);
+    }
+
+    [Fact]
+    public void AChosenFileThatLostItsResumeFallsBackToTheContextAndTheWindowAgrees()
+    {
+        var directory = TempDirectory();
+        var contexts = new MeetingContexts(directory);
+        WriteContext(directory, "eu", "# Meu currículo\n## Currículo\nLoja Exemplo - Desenvolvedor (2022)\n");
+        WriteContext(directory, "vazio", "# Vazio\nsó texto\n");
+        var settings = Settings();
+        settings.SaveContext("eu");
+        settings.SaveProfile("vazio");
+        var source = new ContextualProfileSource(contexts, settings);
+
+        Assert.Contains("Loja Exemplo", source.Read()!.Resume);
+        Assert.Equal("Currículo: Meu currículo", source.Describe());
+    }
+
+    [Fact]
+    public void TheWindowSaysWhenThereIsNoResumeAndWhereOneIs()
+    {
+        var directory = TempDirectory();
+        var contexts = new MeetingContexts(directory);
+        var settings = Settings();
+        settings.SaveContext(MeetingContexts.JobInterviewId);
+        var source = new ContextualProfileSource(contexts, settings);
+
+        Assert.StartsWith("Sem currículo.", source.Describe());
+        Assert.Contains("Contexto da reunião", source.Describe());
+
+        WriteContext(directory, "eu", "# Meu currículo\n## Currículo\nLoja Exemplo - Desenvolvedor (2022)\n");
+
+        Assert.Equal("Sem currículo. \"Meu currículo\" tem um: escolha em Currículo, no menu da bandeja.", source.Describe());
+    }
+
+    [Fact]
+    public void TheVocabularyTakesTheNamesOfTheResumeInUseNotOnlyOfTheContext()
+    {
+        var directory = TempDirectory();
+        var contexts = new MeetingContexts(directory);
+        WriteContext(directory, "reuniao", "# Reunião\nVocabulário para transcrição: vaga, CLT\n");
+        WriteContext(directory, "eu", "# Eu\n## Currículo\nHabilidades: Docker, Redis, Terraform\n");
+
+        Assert.Equal("vaga, CLT", contexts.ReadVocabulary("reuniao"));
+        Assert.Equal("vaga, CLT, Docker, Redis, Terraform", contexts.ReadVocabulary("reuniao", "eu"));
+        Assert.Equal("Docker, Redis, Terraform", contexts.ReadVocabulary(null, "eu"));
+        Assert.Equal("vaga, CLT", contexts.ReadVocabulary("reuniao", "apagado"));
+        Assert.Null(contexts.ReadVocabulary(null, null));
+    }
+
+    [Fact]
+    public void TheChosenResumeSurvivesARestartAndAnOldFileWithoutItStillLoads()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "general.json");
+        var settings = new GeneralSettings(path);
+        settings.SaveContext("entrevista-de-emprego");
+        settings.SaveProfile("meu-curriculo");
+        settings.Save(questionsEnabled: false, intervalSeconds: 90);
+
+        var reloaded = new GeneralSettings(path);
+
+        Assert.Equal("meu-curriculo", reloaded.ProfileId);
+        Assert.Equal("entrevista-de-emprego", reloaded.ContextId);
+        Assert.Equal(90, reloaded.IntervalSeconds);
+
+        File.WriteAllText(path, "{\"questionsEnabled\":true,\"intervalSeconds\":180,\"contextId\":\"entrevista-de-emprego\"}");
+        var old = new GeneralSettings(path);
+
+        Assert.Null(old.ProfileId);
+        Assert.Equal("entrevista-de-emprego", old.ContextId);
+
+        reloaded.SaveProfile(null);
+        Assert.Null(new GeneralSettings(path).ProfileId);
+    }
+
     [Fact]
     public void TheChosenContextSurvivesARestartAndOtherSettingsKeepIt()
     {
